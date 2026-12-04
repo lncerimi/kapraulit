@@ -157,6 +157,11 @@ input[type=range].hd{width:100%;height:44px;accent-color:var(--cam)}
  </div>
 
  <main class="panels">
+  <section class="card" id="shareBox" style="display:none">
+    <h2>Share this plan</h2>
+    <div class="inrow3" style="grid-template-columns:1fr auto"><input class="in num" id="shareOut" readonly aria-label="Share link"><button class="btn" id="copyShare">Copy</button></div>
+    <div class="note">Location, date, time, camera heading, zone override and horizon settings are all in the link. If the link loses its <span class="mono">#…</span> part (some hosts strip it), paste it into “Load a shared plan” below.</div>
+  </section>
   <section class="card verdict" aria-live="polite">
     <h2>Camera vs sun</h2>
     <div class="big" id="vBig">—</div>
@@ -215,6 +220,8 @@ input[type=range].hd{width:100%;height:44px;accent-color:var(--cam)}
     </div>
     <div class="note" id="locNote"></div>
 
+    <label class="f" for="pasteLink" style="margin-top:12px">Load a shared plan (paste link)</label>
+    <form id="pasteForm" class="inrow3" style="grid-template-columns:1fr auto"><input class="in num" id="pasteLink" type="text" placeholder="…#ll=…&amp;d=…&amp;t=…" autocomplete="off"><button class="btn" type="submit">Load</button></form>
     <label class="f" for="tzSel" style="margin-top:12px">Time zone of the location</label>
     <select class="in" id="tzSel"></select>
     <div class="inrow" id="fixedRow" style="margin-top:6px;display:none">
@@ -1070,8 +1077,8 @@ function stateHash() {
   return '#' + p.join('&');
 }
 function saveHash() { try { history.replaceState(null, '', stateHash()); } catch (e) { /* sandboxed frame: sharing still works via the Share button */ } }
-function readHash() {
-  var h = (location.hash || '').replace(/^#/, ''); if (!h) return null;
+function readHash(str) {
+  var h = (str == null ? (location.hash || '') : str); h = h.slice(h.indexOf('#') + 1).trim(); if (!h || h.indexOf('ll=') < 0) return null;
   var o = {}; h.split('&').forEach(function (kv) { var i = kv.indexOf('='); if (i > 0) o[kv.slice(0, i)] = decodeURIComponent(kv.slice(i + 1)); });
   return o;
 }
@@ -1116,6 +1123,8 @@ function bind() {
   $('subj').addEventListener('input', function () { var v = parseFloat(this.value); if (v > 0) { st.subj = v; schedule(); } });
   $('themeBtn').onclick = function () { setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); };
   $('shareBtn').onclick = share;
+  $('copyShare').onclick = function () { var i = $('shareOut'); i.select(); try { navigator.clipboard.writeText(i.value).then(function () { toast('Link copied'); }, function () { toast('Select the text and copy it'); }); } catch (e) { toast('Select the text and copy it'); } };
+  $('pasteForm').addEventListener('submit', function (e) { e.preventDefault(); loadShared($('pasteLink').value); });
   window.addEventListener('keydown', function (e) {
     if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
     if (e.key === 'ArrowRight') setTime(st.t + (e.shiftKey ? 15 : 1));
@@ -1132,9 +1141,11 @@ function setTheme(t) {
 function share() {
   saveHash();
   var url = location.href.split('#')[0] + stateHash();
+  if (!/^https?:/.test(url)) url = stateHash();
+  $('shareOut').value = url; $('shareBox').style.display = 'block';
   if (navigator.share) { navigator.share({ title: 'Sun plan', url: url }).catch(function () {}); return; }
-  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(url).then(function () { toast('Link copied'); }, function () { window.prompt('Copy this link:', url); });
-  else window.prompt('Copy this link:', url);
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(url).then(function () { toast('Link copied'); }, function () { toast('Copy the link from the Share box below'); });
+  else toast('Copy the link from the Share box below');
 }
 function search(q) {
   var res = $('results'); res.innerHTML = '';
@@ -1164,21 +1175,35 @@ function geolocate(userAsked) {
 }
 
 /* ---------- Boot ---------- */
+function applyState(h) {
+  var ok = false, wall = null;
+  if (!h || !h.ll) return { ok: false };
+  st.tzMode = 'auto'; st.hzE = 0; st.hzW = 0; st.subj = 6; st.cam = 0;
+    var ll = h.ll.split(','), a = parseFloat(ll[0]), o = parseFloat(ll[1]);
+    if (isFinite(a) && isFinite(o)) { st.lat = Math.max(-90, Math.min(90, a)); st.lon = S.normLon(o); st.locSource = 'From shared link'; ok = true; }
+    if (h.tz) { var fm = /^UTC([+-]?\d+(?:\.\d+)?)$/.exec(h.tz); if (fm) { st.tzMode = 'fixed'; st.fixedMin = Math.round(+fm[1] * 60); $('fixedOff').value = +fm[1]; } else if (S.validIana(h.tz)) st.tzMode = h.tz; }
+    if (h.cam) st.cam = Math.round(S.mod(+h.cam || 0, 360));
+    if (h.hzE) st.hzE = +h.hzE || 0; if (h.hzW) st.hzW = +h.hzW || 0; if (h.h) st.subj = +h.h || 6;
+    st.date = parseDate(h.d);
+    if (h.t && /^\d{4}$/.test(h.t)) wall = { h: +h.t.slice(0, 2), mi: +h.t.slice(2) };
+  return { ok: ok, wall: wall };
+}
+function loadShared(str) {
+  var h = readHash(str), r = applyState(h);
+  if (!r.ok) { toast('That doesn\u2019t look like a planner link (needs #ll=\u2026)'); return; }
+  $('hzE').value = st.hzE; $('hzW').value = st.hzW; $('subj').value = st.subj;
+  $('tzSel').value = st.tzMode === 'auto' ? '__auto' : st.tzMode === 'fixed' ? '__fixed' : st.tzMode;
+  day = null; resolveZone(); if (!st.date) st.date = todayAt();
+  recomputeDay(); if (r.wall) setWall(r.wall.h, r.wall.mi); setCam(st.cam);
+  map.setPin(st.lat, st.lon, true); toast('Loaded shared plan');
+}
 function boot() {
   var theme = 'dark'; try { theme = localStorage.getItem('sunplanner-theme') || 'dark'; } catch (e) {}
   setTheme(theme);
   $('harshDeg').textContent = T.HARSH_MIN;
   populateTz(); bind();
   var h = readHash(), wall = null, fromHash = false;
-  if (h && h.ll) {
-    var ll = h.ll.split(','), a = parseFloat(ll[0]), o = parseFloat(ll[1]);
-    if (isFinite(a) && isFinite(o)) { st.lat = Math.max(-90, Math.min(90, a)); st.lon = S.normLon(o); st.locSource = 'From shared link'; fromHash = true; }
-    if (h.tz) { var fm = /^UTC([+-]?\d+(?:\.\d+)?)$/.exec(h.tz); if (fm) { st.tzMode = 'fixed'; st.fixedMin = Math.round(+fm[1] * 60); $('fixedOff').value = +fm[1]; } else if (S.validIana(h.tz)) st.tzMode = h.tz; }
-    if (h.cam) st.cam = Math.round(S.mod(+h.cam || 0, 360));
-    if (h.hzE) st.hzE = +h.hzE || 0; if (h.hzW) st.hzW = +h.hzW || 0; if (h.h) st.subj = +h.h || 6;
-    st.date = parseDate(h.d);
-    if (h.t && /^\d{4}$/.test(h.t)) wall = { h: +h.t.slice(0, 2), mi: +h.t.slice(2) };
-  }
+  var r = applyState(h); fromHash = r.ok; wall = r.wall;
   if (!fromHash) {
     // Default before/without geolocation: the zone city of the device's time zone, clearly labelled.
     var dz = null; try { dz = S.zoneCoords(Intl.DateTimeFormat().resolvedOptions().timeZone); } catch (e) {}

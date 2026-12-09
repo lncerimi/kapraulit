@@ -1,0 +1,8 @@
+<resources>
+    <!-- Dark window from the first frame, so opening in a dark room never flashes white. -->
+    <style name="Theme.TvRemote" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#FF0B0B0D</item>
+        <item name="android:statusBarColor">#FF0B0B0D</item>
+        <item name="android:navigationBarColor">#FF0B0B0D</item>
+    </style>
+</resources>

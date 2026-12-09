@@ -1,5 +1,6 @@
 package com.kapraulit.tvremote.protocol
 
+import java.math.BigInteger
 import java.security.interfaces.RSAPublicKey
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -156,6 +157,30 @@ class ProtocolTest {
             assertTrue(closed.await(5, TimeUnit.SECONDS))
             assertTrue(failure is SessionFailure.Lost)
             assertFalse(session.isOpen)
+        }
+    }
+
+    /** The certificate the app generates: parses, verifies, and pairs end to end. */
+    @Test
+    fun generatedCertificatePairsAndConnects() {
+        val keys = java.security.KeyPairGenerator.getInstance("RSA").apply { initialize(2048) }.genKeyPair()
+        val now = System.currentTimeMillis()
+        val cert = SelfSignedCertificate.generate(keys, "kapraulit-tvremote", java.util.Date(now - 86_400_000), java.util.Date(now + 30L * 365 * 86_400_000))
+        cert.verify(keys.public)
+        cert.checkValidity()
+        assertEquals(3, cert.version)
+        assertEquals(0, cert.basicConstraints)
+        assertEquals(BigInteger.valueOf(1000), cert.serialNumber)
+        assertEquals("CN=kapraulit-tvremote", cert.subjectX500Principal.name)
+        assertEquals(listOf(listOf<Any>(2, "kapraulit-tvremote")), cert.subjectAlternativeNames.map { it.toList() })
+        FakeTv().use { tv ->
+            val km = ClientKeyManager(keys.private, arrayOf(cert))
+            val pin = pair(tv, km)
+            val session = RemoteSession("127.0.0.1", km, pin, object : RemoteSession.Listener {}, port = tv.remotePort)
+            session.connect()
+            assertTrue(session.sendKey(23))
+            waitFor { tv.keysReceived.isNotEmpty() }
+            session.close()
         }
     }
 

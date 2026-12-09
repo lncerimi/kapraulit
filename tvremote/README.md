@@ -35,9 +35,13 @@ Every number is minimal unsigned big-endian. The first two digits of the code ar
 
 - **Key events are sent once, as `SHORT`.** The reference sends one `SHORT` event, not separate down and up events.
   `START_LONG` and `END_LONG` exist for press-and-hold.
-- **The client key lives in the Android Keystore** (RSA-2048, PKCS#1 and PSS) and has a self-signed certificate.
-  The certificate has no SAN or basic-constraints extensions, unlike the reference's.
-  If a device rejects it, the fallback is an encrypted PKCS#12 file. That fallback isn't built until we see a rejection.
+- **The client key is a software RSA-2048 key, encrypted at rest. It is not an Android Keystore key.**
+  The first real test failed the TLS handshake with `RSA routines: OPENSSL_internal: internal error`.
+  Conscrypt signs the client-auth handshake with a raw RSA operation, and a Keystore signing key refuses it.
+  This was the fallback the brief allowed for. The key and certificate are AES-256-GCM encrypted under a
+  non-exportable Keystore AES key, in app-private storage, and excluded from backup.
+  The certificate is built the same way as the reference's: serial 1000, CN and SAN, BasicConstraints CA.
+  The earlier Keystore RSA key (`tvremote-client-v1`) is still on the phone, unused. The app never deletes keys.
 - **The pin is the SHA-256 of the device's public key, not of the whole certificate.**
   A device that reissues its certificate with the same key stays trusted. A new key is always refused.
 - **Port 6466 vs 6467:** I expect both ports to present the same certificate.

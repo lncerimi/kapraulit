@@ -60,7 +60,7 @@ class RemoteController(context: Context) {
     private val app = context.applicationContext
     val log = EventLog()
     val store = DeviceStore(app)
-    private val identity = ClientIdentity()
+    private val identity = ClientIdentity(app)
     val discovery = Discovery(app, log::add)
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)

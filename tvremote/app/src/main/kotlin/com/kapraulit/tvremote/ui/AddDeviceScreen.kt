@@ -65,6 +65,7 @@ fun AddDeviceScreen(
     val status by controller.discovery.status.collectAsStateWithLifecycle()
     val net by controller.network.state.collectAsStateWithLifecycle()
     val paired by controller.store.devices.collectAsStateWithLifecycle()
+    val scanning by controller.discovery.scanning.collectAsStateWithLifecycle()
 
     LaunchedEffect(pairing) { (pairing as? Pairing.Done)?.let { onPaired(it.deviceId) } }
     LaunchedEffect(Unit) { controller.discovery.start() }
@@ -89,21 +90,27 @@ fun AddDeviceScreen(
                 Text(status, color = Dim, fontSize = 12.sp)
                 if (found.isEmpty()) {
                     Text(
-                        "Nothing yet. Make sure the device is on and awake. If it never appears, the network may block discovery (guest Wi-Fi, or 2.4/5 GHz isolation); add it by IP below.",
+                        "Nothing yet. Make sure the device is on and awake. If nothing appears after the network scan, the phone may be on a guest network or one that keeps devices apart; add it by IP below.",
                         color = Dim, fontSize = 13.sp,
                     )
                 }
-                found.values.sortedBy { it.serviceName }.forEach { d ->
-                    val already = paired.any { it.serviceName == d.serviceName }
+                found.values.sortedBy { it.displayName }.forEach { d ->
+                    val existing = paired.firstOrNull { (d.serviceName != null && it.serviceName == d.serviceName) || it.host == d.host }
                     Surface(
-                        onClick = { controller.startPairing(PairTarget(d.serviceName, d.serviceName, d.host, replaceId = paired.firstOrNull { it.serviceName == d.serviceName }?.id)) },
+                        onClick = { controller.startPairing(PairTarget(d.serviceName ?: "TV at ${d.host}", d.serviceName, d.host, replaceId = existing?.id)) },
                         color = Panel, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth(),
                     ) {
                         Column(Modifier.padding(14.dp)) {
-                            Text(d.serviceName, color = Color.White, fontWeight = FontWeight.Bold)
-                            Text("${d.host}:${d.port}" + if (already) " · already paired (tap to pair again)" else "", color = Dim, fontSize = 12.sp)
+                            Text(d.displayName, color = Color.White, fontWeight = FontWeight.Bold)
+                            Text("${d.host}:${d.port}" + if (existing != null) " · already paired (tap to pair again)" else "", color = Dim, fontSize = 12.sp)
                         }
                     }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = { controller.discovery.start(); controller.discovery.scan() }, enabled = !scanning) {
+                        Text(if (scanning) "Scanning the network…" else "Scan the network again")
+                    }
+                    if (scanning) CircularProgressIndicator(Modifier.padding(start = 4.dp).height(18.dp))
                 }
                 ManualEntry { name, host -> controller.startPairing(PairTarget(name, null, host)) }
             }

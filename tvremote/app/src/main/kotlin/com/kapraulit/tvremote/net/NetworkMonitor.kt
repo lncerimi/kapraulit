@@ -19,6 +19,7 @@ class NetworkMonitor(context: Context, private val onChange: (NetState) -> Unit)
         cm.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
             override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) = publish()
             override fun onLost(network: Network) = publish()
+            override fun onLinkPropertiesChanged(network: Network, lp: android.net.LinkProperties) = publish()
             override fun onAvailable(network: Network) = publish()
         })
     }
@@ -31,11 +32,13 @@ class NetworkMonitor(context: Context, private val onChange: (NetState) -> Unit)
         }
     }
 
+    /** Looks at every network, not just the default one: with a VPN up, Wi-Fi isn't the default. */
+    @Suppress("DEPRECATION")
     private fun current(): NetState {
-        val caps = cm.getNetworkCapabilities(cm.activeNetwork ?: return NetState.NONE) ?: return NetState.NONE
+        val all = cm.allNetworks.mapNotNull { cm.getNetworkCapabilities(it) }
         return when {
-            isLocal(caps) -> NetState.LOCAL
-            caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> NetState.CELLULAR_ONLY
+            all.any { isLocal(it) } -> NetState.LOCAL
+            all.any { it.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) } -> NetState.CELLULAR_ONLY
             else -> NetState.NONE
         }
     }

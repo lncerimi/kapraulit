@@ -280,15 +280,16 @@ class RemoteController(context: Context) {
 
     /** Prefer the address mDNS reports for the device's service name; DHCP may have moved it. */
     private fun addressFor(device: Device): String {
-        val found = device.serviceName?.let { discovery.found.value[it] }
+        val found = device.serviceName?.let { name -> discovery.found.value.values.firstOrNull { it.serviceName == name } }
         if (found != null && found.host != device.host) log.add("[${device.name}] using discovered address ${found.host} (stored ${device.host})")
         return found?.host ?: device.host
     }
 
     private fun adoptAddresses(found: List<com.kapraulit.tvremote.net.FoundDevice>) {
         for (device in store.devices.value) {
-            val match = found.firstOrNull { it.serviceName == device.serviceName }
-                ?: found.firstOrNull { device.serviceName == null && it.host == device.host }
+            val match = (if (device.serviceName != null) found.firstOrNull { it.serviceName == device.serviceName } else null)
+                // A device added by IP picks up its mDNS name once discovery sees that address.
+                ?: found.firstOrNull { device.serviceName == null && it.serviceName != null && it.host == device.host }
                 ?: continue
             if (match.host != device.host || match.serviceName != device.serviceName) {
                 log.add("[${device.name}] mDNS: now \"${match.serviceName}\" at ${match.host} (was ${device.host})")
@@ -299,7 +300,7 @@ class RemoteController(context: Context) {
     }
 
     private fun unreachableReason(device: Device): String {
-        val seen = device.serviceName != null && discovery.found.value.containsKey(device.serviceName)
+        val seen = discovery.found.value.values.any { (device.serviceName != null && it.serviceName == device.serviceName) || it.host == device.host }
         return if (seen) "Visible on the network but not answering. It may be starting up."
         else "Not answering. It may be asleep or off, or the phone is on a different network (guest Wi-Fi often blocks this)."
     }

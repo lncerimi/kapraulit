@@ -85,3 +85,25 @@ console.log('--- Edge cases ---');
   for (const y of [1066,1700,2400,2999]) { const D=day(32.78,-96.8,y,6,21); const exp=90-32.78+23.44; check(`year ${y} solstice noon alt`, Math.abs(D.noon.altitude-exp)<0.35, `${D.noon.altitude.toFixed(3)}° (obliquity drifts slowly: ~23.44° today), sunrise ${hm(D,ev(D,'SUNRISE_R').ms)} UTC${S.fmtOffset(D.offAt(D.start))}`); }
 }
 console.log(fails? `\n${fails} FAILURES`:'\nALL PASS');
+
+// ---- Cinematic exposure solver (appended) ----
+{ console.log('--- Cinematic exposure ---'); let f2=0; const chk=(n,ok,i)=>{console.log((ok?'PASS':'FAIL')+'  '+n+'  '+i); if(!ok) f2++;};
+  const cam={fps:24,isoBase:800,isoMax:3200,fPref:2.8,fMin:1.4,ndMax:10};
+  // sunny-16 identity: EV15 at ISO100, 1/100 (fps 50), preferred f/16 => no ND, f/16
+  const s16=S.cineExposure(15,{fps:64,isoBase:100,isoMax:100,fPref:16,fMin:16,ndMax:10}); // EV15 = f/16 @ 1/128 exactly
+  chk('sunny-16 identity', s16.ndStops===0 && s16.f===16 && s16.shutterDen===128, JSON.stringify([s16.shutterDen,s16.f,s16.iso,s16.ndStops]));
+  const hi=S.sceneEV(60,'Side-lit',false); const x=S.cineExposure(hi.ev,cam);
+  chk('midday 24fps ISO800 f/2.8: 1/48 + heavy ND', x.shutterDen===48 && x.angle===180 && x.iso===800 && x.ndStops>=8 && x.ndStops<=10, `EV ${hi.ev.toFixed(1)} -> 1/${x.shutterDen} f/${x.f} ISO ${x.iso} ${x.ndLabel}`);
+  // closed-form check of the balance: log2(N^2/t) - log2(ISO/100) + ND == EV (within the 1/3-stop rounding)
+  for (const alt of [-10,-6,-4,-2,0,3,6,15,30,60]) { const e=S.sceneEV(alt,'Front-lit',false).ev, r=S.cineExposure(e,cam);
+    const bal=Math.log2(r.f*r.f*r.shutterDen)-Math.log2(r.iso/100)+r.ndStops+r.underStops;
+    chk(`balance alt ${alt}`, Math.abs(bal-e)<0.45, `EV ${e.toFixed(2)} -> 1/${r.shutterDen} f/${r.f} ISO ${r.iso} ND${r.ndStops} under ${r.underStops.toFixed(2)} (balance ${bal.toFixed(2)})`); }
+  const dark=S.cineExposure(S.sceneEV(-18,'Front-lit',false).ev,cam);
+  chk('deep night: wide open, max ISO, 360°, flags underexposure', dark.f===1.4 && dark.iso===3200 && dark.angle===360 && dark.underStops>1, `1/${dark.shutterDen} f/${dark.f} ISO ${dark.iso} under ${dark.underStops.toFixed(1)}`);
+  const bright=S.cineExposure(16,{fps:24,isoBase:800,isoMax:800,fPref:2.8,fMin:2.8,ndMax:3});
+  chk('too bright with little ND: f/22 and flags it', bright.f===22 && bright.underStops<-1, `f/${bright.f} ND${bright.ndStops} over ${(-bright.underStops).toFixed(1)}`);
+  chk('backlit exposes 2 stops more than front-lit', Math.abs(S.sceneEV(10,'Front-lit',false).ev-S.sceneEV(10,'Backlit',false).ev-2)<1e-9, '');
+  const ph={fps:24,isoBase:50,isoMax:800,fPref:1.8,fMin:1.8,ndMax:6,fixedAperture:true};
+  const pm=S.cineExposure(15,ph); chk('phone midday: aperture fixed, shutter forced faster when ND runs out', pm.f===1.8 && pm.ndStops===6 && pm.shutterDen>48 && pm.notes.length>0, `1/${pm.shutterDen} (${pm.angle}°) f/${pm.f} ISO ${pm.iso} ND${pm.ndStops}`);
+  const pd=S.cineExposure(5,ph); chk('phone dusk: aperture fixed, ISO rises', pd.f===1.8 && pd.iso>50, `1/${pd.shutterDen} f/${pd.f} ISO ${pd.iso}`);
+  console.log(f2? f2+' CINE FAILURES':'CINE ALL PASS'); }

@@ -79,6 +79,11 @@ main.panels{padding:10px 12px 30px;display:grid;gap:10px}
 .ro .s{font-size:13px;color:var(--muted);min-height:1.2em}
 .swatch{display:inline-block;width:18px;height:18px;border-radius:4px;vertical-align:-3px;margin-right:6px;border:1px solid rgba(128,128,128,.5)}
 .verdict{border-left:4px solid var(--cam)}
+.cine{border-left:4px solid var(--accent)}
+.cinegrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+@media (min-width:600px) and (max-width:959px){.cinegrid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.cine .warnline{color:#ffcf6b}
+[data-theme="light"] .cine .warnline{color:#8a5a00}
 .verdict .big{font-size:24px;font-weight:700}
 .verdict .why{font-size:14px;color:var(--muted);margin-top:4px}
 .meter{height:8px;border-radius:4px;background:var(--panel2);overflow:hidden;border:1px solid var(--line);margin-top:4px}
@@ -176,6 +181,39 @@ input[type=range].hd{width:100%;height:44px;accent-color:var(--cam)}
       <button class="btn small" id="camSide">Sun from side</button>
     </div>
     <div class="note">Drag the cyan handle on the map ring, or use the slider. Heading is degrees from <b>true</b> north. A phone compass shows <b>magnetic</b> north, which can differ by several degrees depending on where you are — switch your compass app to true north, or allow for the local declination.</div>
+  </section>
+
+  <section class="card cine" aria-live="polite">
+    <h2>Cinematic exposure</h2>
+    <div class="cinegrid">
+      <div class="ro"><div class="k">Shutter</div><div class="v" id="cShut">—</div><div class="s" id="cShutS"></div></div>
+      <div class="ro"><div class="k">ISO</div><div class="v" id="cIso">—</div><div class="s" id="cIsoS"></div></div>
+      <div class="ro"><div class="k">Aperture</div><div class="v" id="cF">—</div><div class="s" id="cFS"></div></div>
+      <div class="ro"><div class="k">ND filter</div><div class="v" id="cNd">—</div><div class="s" id="cNdS"></div></div>
+      <div class="ro"><div class="k">White balance</div><div class="v" id="cWb">—</div><div class="s" id="cWbS"></div></div>
+      <div class="ro"><div class="k">Scene (est.)</div><div class="v" id="cEv">—</div><div class="s" id="cEvS"></div></div>
+    </div>
+    <div class="desc" id="cTips"></div>
+    <details style="margin-top:8px">
+      <summary>Camera setup</summary>
+      <label class="f" for="cPreset" style="margin-top:6px">Preset</label>
+      <select class="in" id="cPreset">
+        <option value="cinema">Cinema camera (base ISO 800, dual base to 3200)</option>
+        <option value="mlog">Mirrorless, log profile (base ISO 800)</option>
+        <option value="mstd">Mirrorless, standard profile (base ISO 100)</option>
+        <option value="phone">Phone (fixed f/1.8, clip-on ND)</option>
+        <option value="custom">Custom</option>
+      </select>
+      <div class="inrow" style="margin-top:8px">
+        <div><label class="f" for="cFps">Frame rate (fps)</label><select class="in num" id="cFps"><option>23.976</option><option selected>24</option><option>25</option><option>30</option><option>48</option><option>50</option><option>60</option><option>120</option></select></div>
+        <div><label class="f" for="cNdMax">ND you carry (max stops)</label><input class="in num" id="cNdMax" type="number" min="0" max="15" step="1"></div>
+        <div><label class="f" for="cIsoBase">Base ISO</label><input class="in num" id="cIsoBase" type="number" min="25" max="12800" step="1"></div>
+        <div><label class="f" for="cIsoMax">Highest ISO you’ll accept</label><input class="in num" id="cIsoMax" type="number" min="25" max="102400" step="1"></div>
+        <div><label class="f" for="cFPref">Preferred aperture (f/)</label><input class="in num" id="cFPref" type="number" min="0.95" max="22" step="0.1"></div>
+        <div><label class="f" for="cFMin">Widest aperture (f/)</label><input class="in num" id="cFMin" type="number" min="0.95" max="22" step="0.1"></div>
+      </div>
+      <div class="note">The 180° rule: shutter = 1 / (2 × frame rate), so motion blur looks like film. Exposure is then set with ND and the iris, not the shutter. For slow motion at 48–120 fps the shutter follows the frame rate. Brightness is a clear-sky estimate (±1–2 stops for haze, cloud, snow or sand). Confirm on your meter, zebras or waveform.</div>
+    </details>
   </section>
 
   <section class="card">
@@ -647,11 +685,81 @@ function cameraRelation(sunAz, sunAlt, heading) {
   return res;
 }
 
+/* ---------- Cinematic exposure (illustrative, clear-sky) ----------
+   sceneEV: estimated exposure value at ISO 100 for the SUBJECT, from sun altitude. Calibrated to common
+   references: "sunny 16" ~EV15 at high sun, ~EV12 at sunset, ~EV7 at the start of blue hour, ~EV2 at the end of
+   nautical twilight. Real scenes vary +/-1-2 EV with haze, cloud, snow/sand and subject tone: always confirm on a meter/waveform. */
+var EV_TABLE = [[-18, -2], [-15, 0], [-12, 2.5], [-10, 4], [-8, 5.5], [-6, 7], [-4, 8.5], [-2, 9.5], [-0.833, 10.5],
+                [1, 11.5], [4, 12.3], [8, 13], [15, 14], [25, 14.5], [40, 15], [60, 15.3], [90, 15.4]];
+var SHADE_EV_DROP = 3;      // ASSUMPTION: open shade / sun blocked ~3 stops less than direct sun
+var BACKLIGHT_EV_DROP = 2;  // ASSUMPTION: exposing for the shaded side of a backlit/rim-lit face ~2 stops less
+function sceneEV(alt, verdict, blocked) {
+  var ev;
+  if (alt <= EV_TABLE[0][0]) ev = EV_TABLE[0][1];
+  else if (alt >= 90) ev = EV_TABLE[EV_TABLE.length - 1][1];
+  else for (var i = 1; i < EV_TABLE.length; i++) if (alt <= EV_TABLE[i][0]) {
+    var a = EV_TABLE[i - 1], b = EV_TABLE[i]; ev = a[1] + (alt - a[0]) / (b[0] - a[0]) * (b[1] - a[1]); break;
+  }
+  var why = 'subject in direct sun';
+  if (alt >= T.SUNRISE) {
+    if (blocked) { ev -= SHADE_EV_DROP; why = 'sun blocked: open shade'; }
+    else if (verdict === 'Backlit' || verdict === 'Rim-lit') { ev -= BACKLIGHT_EV_DROP; why = 'exposing for the shaded side of a ' + verdict.toLowerCase() + ' subject'; }
+  } else why = alt >= T.ASTRO ? 'skylight only' : 'night: ambient sky only';
+  return { ev: ev, why: why };
+}
+var F_STOPS = [1, 1.1, 1.2, 1.4, 1.6, 1.8, 2, 2.2, 2.5, 2.8, 3.2, 3.5, 4, 4.5, 5, 5.6, 6.3, 7.1, 8, 9, 10, 11, 13, 14, 16, 18, 20, 22];
+var ISOS = [25, 32, 40, 50, 64, 80, 100, 125, 160, 200, 250, 320, 400, 500, 640, 800, 1000, 1250, 1600, 2000, 2500, 3200,
+            4000, 5000, 6400, 8000, 10000, 12800, 16000, 20000, 25600, 51200, 102400];
+function nearestLog(list, v) { var best = list[0]; for (var i = 1; i < list.length; i++) if (Math.abs(Math.log(list[i] / v)) < Math.abs(Math.log(best / v))) best = list[i]; return best; }
+/* Exposure balance: sceneEV(ISO100) = log2(N^2 / t) - log2(ISO / 100) + ND stops.
+   Cinematic priorities: keep the 180-degree shutter (t = 1/(2*fps)), keep base ISO, keep the chosen aperture;
+   too much light -> ND (then stop down past maxND); too little -> open to widest, then raise ISO, then 360-degree shutter. */
+function cineExposure(ev100, cam) {
+  var fps = cam.fps, t = 1 / (2 * fps), N = cam.fPref, iso = cam.isoBase, nd = 0, angle = 180, notes = [];
+  var camEV = function (N_, t_, iso_) { return Math.log(N_ * N_ / t_) / Math.LN2 - Math.log(iso_ / 100) / Math.LN2; };
+  var excess = ev100 - camEV(N, t, iso);       // >0: too much light; <0: too little
+  var under = 0;
+  if (excess >= 0) {
+    nd = Math.min(Math.floor(excess + 0.05), cam.ndMax);   // round DOWN: the iris then only stops down from the preferred aperture
+    var restX = excess - nd;
+    if (cam.fixedAperture) {                  // phones: no iris; leftover light forces a faster shutter (loses the 180-degree look)
+      if (restX > 0.5) { t = t / Math.pow(2, restX); angle = Math.round(360 * fps * t);
+        notes.push('Out of ND: the shutter is forced to about 1/' + Math.round(1 / t) + ' (' + angle + '\u00b0), so motion will look choppy. Add a stronger ND'); }
+    } else {
+      var needN = N * Math.pow(2, restX / 2);   // remainder handled by the iris
+      if (needN > 22) { under = -2 * Math.log(needN / 22) / Math.LN2; needN = 22; }   // negative = still too bright
+      N = needN;
+    }
+  } else {
+    var deficit = -excess, irisGain = 2 * Math.log(cam.fPref / cam.fMin) / Math.LN2;
+    if (cam.fixedAperture) irisGain = 0;
+    if (deficit <= irisGain) { N = cam.fPref / Math.pow(2, deficit / 2); deficit = 0; }
+    else { N = cam.fMin; deficit -= irisGain; }
+    if (deficit > 0) { var isoGain = Math.log(cam.isoMax / iso) / Math.LN2; var use = Math.min(deficit, Math.max(0, isoGain)); iso = iso * Math.pow(2, use); deficit -= use; }
+    if (deficit > 0.33) { angle = 360; t = 1 / fps; deficit = Math.max(0, deficit - 1); notes.push('360° shutter (1/' + fps + '): one extra stop, with smeary motion blur'); }
+    if (deficit > 0.33) under = deficit;
+  }
+  var fOut = nearestLog(F_STOPS, Math.max(F_STOPS[0], N)), isoOut = nearestLog(ISOS, iso);
+  if (isoOut > cam.isoBase) notes.push('ISO above base: more noise' + (cam.isoBase < 800 ? '' : '; on a dual-base camera switch to the high base'));
+  if (fOut > cam.fPref + 0.01 && nd >= cam.ndMax) notes.push('ND maxed out at ' + cam.ndMax + ' stops — stopped down to f/' + fOut + ' (deeper focus)');
+  return { shutterDen: Math.round(1 / t), angle: angle, f: fOut, iso: isoOut, ndStops: nd,
+    ndLabel: nd ? 'ND ' + (nd * 0.3).toFixed(1) + ' (' + nd + ' stop' + (nd > 1 ? 's' : '') + ', ND' + Math.pow(2, nd) + ')' : 'no ND',
+    underStops: under, notes: notes };
+}
+/* White balance for a cinematic look: don't neutralise the light you came for. */
+function cineWB(alt, blocked) {
+  if (alt < T.ASTRO) return { k: 3200, why: 'tungsten balance if practical lights dominate; 4300K for a cold moonlit look' };
+  if (alt < T.SUNRISE) return { k: 5600, why: 'daylight balance keeps twilight deep blue (4300K renders it more neutral)' };
+  if (blocked) return { k: 5600, why: 'daylight keeps open shade cool; ~6500K to warm it back up' };
+  if (alt < T.GOLDEN_TOP) return { k: 5600, why: 'daylight balance preserves the golden warmth — don’t white-balance it away' };
+  return { k: 5600, why: 'daylight balance; warm it in the grade if you want an afternoon feel' };
+}
+
 root.SolarCore = { T: T, PHASES: PHASES, sunPosition: sunPosition, makeZone: makeZone, fmtOffset: fmtOffset, pad2: pad2,
   wallParts: wallParts, localMidnight: localMidnight, guessZone: guessZone, zoneCoords: zoneCoords, validIana: validIana,
   computeDay: computeDay, phaseOf: phaseOf, colorTempK: colorTempK, kelvinRGB: kelvinRGB, harshness: harshness,
   lightDescription: lightDescription, shadowInfo: shadowInfo, compass16: compass16, angDiff: angDiff, cameraRelation: cameraRelation,
-  obstructionThreshold: obstructionThreshold, normLon: normLon, mod: mod, SHADOW_CAP: SHADOW_CAP };
+  obstructionThreshold: obstructionThreshold, normLon: normLon, sceneEV: sceneEV, cineExposure: cineExposure, cineWB: cineWB, mod: mod, SHADOW_CAP: SHADOW_CAP };
 })(typeof window !== 'undefined' ? window : globalThis);
 </script>
 
@@ -667,9 +775,16 @@ var $ = function (id) { return document.getElementById(id); };
 /* ---------- State (in memory; mirrored to the URL hash for sharing) ---------- */
 var st = {
   lat: null, lon: null, date: null /* {y,m,d} */, t: 720 /* minutes elapsed since local midnight */, cam: 0,
-  tzMode: 'auto' /* auto | iana name | 'fixed' */, fixedMin: 0, hzE: 0, hzW: 0, subj: 6, locSource: ''
+  tzMode: 'auto' /* auto | iana name | 'fixed' */, fixedMin: 0, hzE: 0, hzW: 0, subj: 6, locSource: '',
+  cine: { preset: 'cinema', fps: 24, isoBase: 800, isoMax: 3200, fPref: 2.8, fMin: 1.4, ndMax: 10 }
 };
 var zone = null, zoneInfo = null, day = null;
+var CINE_PRESETS = {
+  cinema: { isoBase: 800, isoMax: 3200, fPref: 2.8, fMin: 1.4, ndMax: 10 },
+  mlog:   { isoBase: 800, isoMax: 6400, fPref: 2.8, fMin: 1.8, ndMax: 8 },
+  mstd:   { isoBase: 100, isoMax: 3200, fPref: 2.8, fMin: 1.8, ndMax: 8 },
+  phone:  { isoBase: 50,  isoMax: 800,  fPref: 1.8, fMin: 1.8, ndMax: 6 }
+};
 
 /* ---------- Helpers ---------- */
 function pad2(n) { return S.pad2(n); }
@@ -775,7 +890,49 @@ function update() {
     (rel.side ? ' (sun to your ' + rel.side + ')' : '') + ', sun ' + fmtDeg(alt, 0) + ' up. ' + rel.detail;
   highlightEvent(ms);
   sky.update(alt, az, sh, blocked);
+  renderCine(alt, rel.verdict, blocked);
   saveHashSoon();
+}
+function fmtFps(f) { return f === 23.976 ? '23.976' : String(f); }
+function renderCine(alt, verdict, blocked) {
+  var c = st.cine, sc = S.sceneEV(alt, verdict, blocked), x = S.cineExposure(sc.ev, c), wb = S.cineWB(alt, blocked);
+  $('cShut').textContent = '1/' + x.shutterDen;
+  $('cShutS').textContent = x.angle + '° at ' + fmtFps(c.fps) + ' fps';
+  $('cIso').textContent = String(x.iso);
+  $('cIsoS').textContent = x.iso === c.isoBase ? 'base ISO (cleanest)' : (x.iso > c.isoBase ? '+' + (Math.log(x.iso / c.isoBase) / Math.LN2).toFixed(1) + ' stops over base' : '');
+  $('cF').textContent = 'f/' + x.f;
+  $('cFS').textContent = c.fixedAperture ? 'fixed (phone)' : x.f <= c.fMin + 0.01 ? 'wide open' : Math.abs(x.f - c.fPref) / c.fPref < 0.06 ? 'your preferred stop' : (x.f > c.fPref ? 'stopped down' : 'opened up');
+  $('cNd').textContent = x.ndStops ? 'ND ' + (x.ndStops * 0.3).toFixed(1) : 'none';
+  $('cNdS').textContent = x.ndStops ? x.ndStops + ' stop' + (x.ndStops > 1 ? 's' : '') + ' · ND' + Math.pow(2, x.ndStops) : 'not needed';
+  $('cWb').textContent = wb.k + 'K';
+  $('cWbS').textContent = alt < T.SUNRISE ? 'keep the blue' : alt < T.GOLDEN_TOP ? 'keep the gold' : 'daylight';
+  $('cEv').textContent = 'EV ' + sc.ev.toFixed(1);
+  $('cEvS').textContent = sc.why;
+  var tips = [], ph = S.phaseOf(alt).key;
+  if (x.underStops < -0.33) tips.push('<span class="warnline">Still about ' + (-x.underStops).toFixed(1) + ' stops too bright even at f/22. Carry stronger ND (or stack filters).</span>');
+  if (x.underStops > 0.33) tips.push('<span class="warnline">Still about ' + x.underStops.toFixed(1) + ' stops under. Add light, use practicals, or embrace a dark, silhouetted frame.</span>');
+  x.notes.forEach(function (n) { tips.push(n + '.'); });
+  if (ph === 'harsh' && !blocked) tips.push('Harsh sun: move talent into open shade or under a diffusion frame, or backlight them and bounce fill into the face.');
+  if (ph === 'golden' && !blocked) tips.push('Golden hour: protect the highlights (expose for the sky edge or the face, not the sun) and work fast. This light changes by the minute.');
+  if (ph === 'blue' || ph === 'civil') tips.push('Twilight: a few practical lights (windows, lamps, car lights) in frame sell the blue. You have only minutes.');
+  if (c.preset === 'phone' && x.ndStops) tips.push('Phones can’t stop down, so without a clip-on ND the phone will use a fast shutter and lose the filmic blur.');
+  tips.push('White balance: ' + wb.why + '.');
+  $('cTips').innerHTML = tips.join('<br>');
+}
+function cineFromInputs() {
+  var c = st.cine;
+  c.fps = parseFloat($('cFps').value) || 24;
+  c.isoBase = Math.max(25, parseFloat($('cIsoBase').value) || 800);
+  c.isoMax = Math.max(c.isoBase, parseFloat($('cIsoMax').value) || c.isoBase);
+  c.fMin = Math.max(0.95, parseFloat($('cFMin').value) || 1.4);
+  c.fPref = Math.max(c.fMin, parseFloat($('cFPref').value) || c.fMin);
+  c.ndMax = Math.max(0, Math.min(15, Math.round(parseFloat($('cNdMax').value) || 0)));
+  c.fixedAperture = c.preset === 'phone';
+}
+function cineToInputs() {
+  var c = st.cine;
+  $('cPreset').value = c.preset; $('cFps').value = fmtFps(c.fps);
+  $('cIsoBase').value = c.isoBase; $('cIsoMax').value = c.isoMax; $('cFPref').value = c.fPref; $('cFMin').value = c.fMin; $('cNdMax').value = c.ndMax;
 }
 function isBlocked(alt, az) {
   if (alt < T.SUNRISE) return false;
@@ -1074,6 +1231,8 @@ function stateHash() {
   if (st.tzMode !== 'auto') p.push('tz=' + encodeURIComponent(st.tzMode === 'fixed' ? 'UTC' + (st.fixedMin >= 0 ? '+' : '') + st.fixedMin / 60 : st.tzMode));
   if (st.hzE) p.push('hzE=' + st.hzE); if (st.hzW) p.push('hzW=' + st.hzW);
   if (st.subj !== 6) p.push('h=' + st.subj);
+  var c = st.cine, cs = [c.preset, c.fps, c.isoBase, c.isoMax, c.fPref, c.fMin, c.ndMax].join(',');
+  if (cs !== 'cinema,24,800,3200,2.8,1.4,10') p.push('cine=' + cs);
   return '#' + p.join('&');
 }
 function saveHash() { try { history.replaceState(null, '', stateHash()); } catch (e) { /* sandboxed frame: sharing still works via the Share button */ } }
@@ -1120,6 +1279,15 @@ function bind() {
   });
   $('fixedOff').addEventListener('change', function () { st.fixedMin = Math.round((parseFloat(this.value) || 0) * 60); keepWallRecompute(); });
   ['hzE', 'hzW'].forEach(function (id) { $(id).addEventListener('change', function () { var v = parseFloat(this.value); st[id] = isFinite(v) ? Math.max(-5, Math.min(45, v)) : 0; this.value = st[id]; keepWallRecompute(); }); });
+  $('cPreset').addEventListener('change', function () {
+    var p = CINE_PRESETS[this.value]; st.cine.preset = this.value;
+    if (p) for (var k in p) st.cine[k] = p[k];
+    st.cine.fixedAperture = this.value === 'phone';
+    cineToInputs(); schedule();
+  });
+  ['cFps', 'cIsoBase', 'cIsoMax', 'cFPref', 'cFMin', 'cNdMax'].forEach(function (id) {
+    $(id).addEventListener('change', function () { if (id !== 'cFps') { st.cine.preset = 'custom'; $('cPreset').value = 'custom'; } cineFromInputs(); cineToInputs(); schedule(); });
+  });
   $('subj').addEventListener('input', function () { var v = parseFloat(this.value); if (v > 0) { st.subj = v; schedule(); } });
   $('themeBtn').onclick = function () { setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); };
   $('shareBtn').onclick = share;
@@ -1179,10 +1347,13 @@ function applyState(h) {
   var ok = false, wall = null;
   if (!h || !h.ll) return { ok: false };
   st.tzMode = 'auto'; st.hzE = 0; st.hzW = 0; st.subj = 6; st.cam = 0;
+  st.cine = { preset: 'cinema', fps: 24, isoBase: 800, isoMax: 3200, fPref: 2.8, fMin: 1.4, ndMax: 10 };
     var ll = h.ll.split(','), a = parseFloat(ll[0]), o = parseFloat(ll[1]);
     if (isFinite(a) && isFinite(o)) { st.lat = Math.max(-90, Math.min(90, a)); st.lon = S.normLon(o); st.locSource = 'From shared link'; ok = true; }
     if (h.tz) { var fm = /^UTC([+-]?\d+(?:\.\d+)?)$/.exec(h.tz); if (fm) { st.tzMode = 'fixed'; st.fixedMin = Math.round(+fm[1] * 60); $('fixedOff').value = +fm[1]; } else if (S.validIana(h.tz)) st.tzMode = h.tz; }
     if (h.cam) st.cam = Math.round(S.mod(+h.cam || 0, 360));
+    if (h.cine) { var cv = h.cine.split(','); if (cv.length === 7 && cv.slice(1).every(function (v) { return isFinite(+v) && +v > 0 || v === '0'; })) {
+      st.cine = { preset: cv[0], fps: +cv[1], isoBase: +cv[2], isoMax: +cv[3], fPref: +cv[4], fMin: +cv[5], ndMax: +cv[6], fixedAperture: cv[0] === 'phone' }; } }
     if (h.hzE) st.hzE = +h.hzE || 0; if (h.hzW) st.hzW = +h.hzW || 0; if (h.h) st.subj = +h.h || 6;
     st.date = parseDate(h.d);
     if (h.t && /^\d{4}$/.test(h.t)) wall = { h: +h.t.slice(0, 2), mi: +h.t.slice(2) };
@@ -1191,7 +1362,7 @@ function applyState(h) {
 function loadShared(str) {
   var h = readHash(str), r = applyState(h);
   if (!r.ok) { toast('That doesn\u2019t look like a planner link (needs #ll=\u2026)'); return; }
-  $('hzE').value = st.hzE; $('hzW').value = st.hzW; $('subj').value = st.subj;
+  $('hzE').value = st.hzE; $('hzW').value = st.hzW; $('subj').value = st.subj; cineToInputs();
   $('tzSel').value = st.tzMode === 'auto' ? '__auto' : st.tzMode === 'fixed' ? '__fixed' : st.tzMode;
   day = null; resolveZone(); if (!st.date) st.date = todayAt();
   recomputeDay(); if (r.wall) setWall(r.wall.h, r.wall.mi); setCam(st.cam);
@@ -1210,7 +1381,7 @@ function boot() {
     if (dz) { st.lat = dz.lat; st.lon = dz.lon; st.locSource = 'Default: ' + dz.n.replace(/_/g, ' ') + ' (from your device’s time zone) — tap the map or enter coordinates'; }
     else { st.lat = 51.4779; st.lon = 0; st.locSource = 'Default: Greenwich (no location available) — tap the map or enter coordinates'; }
   }
-  $('hzE').value = st.hzE; $('hzW').value = st.hzW; $('subj').value = st.subj;
+  $('hzE').value = st.hzE; $('hzW').value = st.hzW; $('subj').value = st.subj; cineToInputs();
   resolveZone();
   if (!st.date) st.date = todayAt();
   map.init();

@@ -18,6 +18,13 @@ direction/length, and how the light relates to your camera heading. Works on a p
 - Time zone: offline 0.25° grid derived from timezone-boundary-builder (ODbL, © OpenStreetMap contributors),
   then nearest zone city within 300 km, then nautical offset. DST from the browser's tz database. Overridable.
 
+## Cinematic exposure
+Live shutter / ISO / aperture / ND / white-balance suggestions for video, following the 180° shutter rule
+(1/(2×fps)) at base ISO and your preferred aperture, with ND absorbing extra light. In low light it opens the iris,
+then raises ISO, then goes to a 360° shutter, and flags anything still underexposed. Scene brightness is a clear-sky
+estimate from sun altitude (sunny-16 ≈ EV15 at high sun, ≈ EV12 at sunset), minus 3 stops in open shade and 2 for
+exposing a backlit face. Presets: cinema camera, mirrorless log/standard, phone (fixed aperture).
+
 ## Tests
 `tests/acceptance.js` runs the shipped `solar-core` script under Node:
 `node tests/acceptance.js index.html tests/ref.json` (regenerate `ref.json` with `tests/ref.py`, needs `ephem`).

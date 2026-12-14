@@ -33,6 +33,14 @@ exposing a backlit face. Presets: cinema camera, mirrorless log/standard, phone 
 - Red night-vision theme, keep-screen-on (Wake Lock API), live "now · next event in N min" countdown.
 - Exposure: sky/surroundings presets (haze, thin cloud, overcast, snow/sand) and one-tap calibration from a real exposure.
 
+## Sunrise / sunset sky forecast
+Scores each sunrise and sunset (0–100: Poor, Fair, Good, Great, Epic, plus "Clear" for cloudless) from the free,
+keyless Open-Meteo forecast (16 days). One request fetches five points: overhead, and 80 km / 250 km toward the
+sunrise and sunset azimuths. High/mid cloud overhead is the canvas (best around 30–60 %); low cloud toward the sun
+blocks the light; rain, haze and low cloud overhead reduce the score. Shown as two tiles, a 16-day strip (tap a day
+to plan it) and a chip on the map. A heuristic, not a measurement. Requires network; in the claude.ai artifact the
+request is blocked and the card says so. Weather data by Open-Meteo.com (CC BY 4.0).
+
 ## Tests
 `tests/acceptance.js` runs the shipped `solar-core` script under Node:
 `node tests/acceptance.js index.html tests/ref.json` (regenerate `ref.json` with `tests/ref.py`, needs `ephem`).

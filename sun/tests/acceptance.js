@@ -124,3 +124,18 @@ console.log(fails? `\n${fails} FAILURES`:'\nALL PASS');
   chk('overcast −3.3 and ignores backlight', Math.abs(o.ev-(S.sceneEV(40,'Front-lit',false).ev-3.3))<1e-9, o.ev.toFixed(2));
   chk('calibration offset applied', Math.abs(c.ev-(S.sceneEV(40,'Front-lit',false).ev+0.5))<1e-9, c.ev.toFixed(2));
   console.log(f3? f3+' QW FAILURES':'QW ALL PASS'); }
+
+// ---- Sky quality heuristic (appended) ----
+{ console.log('--- Sky quality ---'); let f4=0; const chk=(n,ok,i)=>{console.log((ok?'PASS':'FAIL')+'  '+n+'  '+i); if(!ok) f4++;};
+  const p=S.destPoint(0,0,90,100); chk('destPoint 100 km due east of 0,0', Math.abs(p.lat)<1e-9 && Math.abs(p.lon-0.8993)<0.0005, `${p.lat.toFixed(4)}, ${p.lon.toFixed(4)}`);
+  const q=S.destPoint(36.05,-112.14,270,250); chk('destPoint 250 km west', Math.abs(S.angDiff(0,0))<1 && q.lon<-114.8 && q.lon>-115, `${q.lat.toFixed(3)}, ${q.lon.toFixed(3)}`);
+  const sc=o=>S.skyQuality(Object.assign({high:0,mid:0,low:0,lowNear:0,lowFar:0,midFar:0,rain:0,visKm:40},o));
+  const clear=sc({}), ideal=sc({high:50}), blocked=sc({high:50,lowNear:90}), overcast=sc({low:100,high:100,mid:100,lowNear:100,lowFar:100,midFar:100}), rainy=sc({high:50,rain:90}), thick=sc({high:100,mid:100});
+  chk('ideal canvas + open path is Epic', ideal.score>=80, `${ideal.score} ${ideal.rating.name}`);
+  chk('clear sky = Clear (decent, not epic)', clear.rating.key==='clear' && clear.score>=20 && clear.score<40, `${clear.score} ${clear.rating.name}`);
+  chk('low cloud toward the sun kills it', blocked.score<10, `${blocked.score} ${blocked.rating.name}: ${blocked.notes.join(' / ')}`);
+  chk('full overcast = Poor', overcast.score<10 && overcast.rating.key==='poor', `${overcast.score}`);
+  chk('rain lowers the score', rainy.score<ideal.score*0.6, `${rainy.score}`);
+  chk('solid high/mid deck < ideal but > clear-ish', thick.score<ideal.score && thick.score>0, `${thick.score} ${thick.rating.name}`);
+  const ts=[0,3600,7200]; chk('forecastAt interpolates & bounds', S.forecastAt(ts,[0,10,20],1800*1000)===5 && S.forecastAt(ts,[0,10,20],9000*1000)===null, '');
+  console.log(f4? f4+' SKY FAILURES':'SKY ALL PASS'); }

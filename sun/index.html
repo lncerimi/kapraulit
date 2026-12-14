@@ -75,7 +75,7 @@ label.f{display:block;font-size:12px;color:var(--muted);margin-bottom:4px}
 .chip .k{opacity:.7}
 .chip i{width:8px;height:8px;border-radius:50%;display:inline-block}
 .chip.exp{font-family:var(--mono);font-variant-numeric:tabular-nums;font-size:13px;font-weight:600;border-left:3px solid var(--accent)}
-.banner{position:absolute;left:8px;right:8px;bottom:36px;z-index:1000;padding:7px 10px;border-radius:8px;background:var(--hud);color:var(--hudtext);font-size:12.5px;display:none}
+.banner{position:absolute;left:8px;right:8px;bottom:64px;z-index:1000;padding:7px 10px;border-radius:8px;background:var(--hud);color:var(--hudtext);font-size:12.5px;display:none}
 [data-theme="dark"] .leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.82) contrast(.88) saturate(.5)}
 .leaflet-container{background:transparent;font-family:var(--sans)}
 .leaflet-control-attribution{font-size:10px!important;background:var(--hud)!important;color:var(--muted)!important}
@@ -132,6 +132,27 @@ main.panels{padding:0 12px 32px;display:grid;gap:10px;align-content:start}
 .inrow{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .inrow3{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:6px;align-items:center}
 .note{font-size:13px;color:var(--muted);line-height:1.45;margin-top:8px}
+.skygrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.skytile{background:var(--panel2);border-radius:10px;padding:10px 12px}
+.skytile .when{font-size:12.5px;color:var(--muted)}
+.skytile .when b{font-family:var(--mono);color:var(--text);font-weight:600}
+.skytile .sc{display:flex;align-items:baseline;gap:8px;margin-top:2px}
+.skytile .sc b{font-family:var(--mono);font-variant-numeric:tabular-nums;font-size:32px;line-height:1.1}
+.skytile .sc span{font-weight:700;font-size:15px}
+.skytile .bar{height:5px;border-radius:3px;background:var(--line);margin:6px 0 8px;overflow:hidden}
+.skytile .bar i{display:block;height:100%;border-radius:3px}
+.skytile ul{margin:0;padding-left:16px;font-size:13px;line-height:1.4}
+.skytile .raw{font-family:var(--mono);font-size:11px;color:var(--muted);margin-top:6px}
+.skytile.na{color:var(--muted);font-size:13.5px}
+.strip{display:grid;grid-template-columns:repeat(16,minmax(0,1fr));gap:3px;margin-top:12px}
+.strip button{border:0;background:transparent;padding:4px 0 2px;border-radius:6px;cursor:pointer;display:grid;justify-items:center;gap:3px;color:var(--muted);font-size:10px;font-family:var(--mono);min-height:78px}
+.strip button.sel{background:var(--panel2);color:var(--text);box-shadow:inset 0 0 0 1px var(--line)}
+.strip .bars{display:flex;align-items:flex-end;gap:2px;height:44px}
+.strip .bars i{display:block;width:5px;border-radius:2px;min-height:2px}
+@media (max-width:480px){.strip{grid-template-columns:repeat(8,minmax(0,1fr))}.skygrid{grid-template-columns:minmax(0,1fr)}}
+.skyhead{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.skyhead h2{margin:0 0 10px}
+.skyhead .mono{font-size:12px;color:var(--muted)}
 .key{display:flex;gap:14px;flex-wrap:wrap;font-size:12.5px;color:var(--muted);margin-top:10px}
 .key i{display:inline-block;width:16px;height:3px;vertical-align:middle;margin-right:5px;border-radius:2px}
 table.ev{width:100%;border-collapse:collapse;font-size:14px}
@@ -186,6 +207,7 @@ input[type=range].hd{width:100%;height:44px;accent-color:var(--cam)}
         <span class="chip"><i style="background:var(--sunray)"></i><span class="k">sun</span><b id="hAz">—</b></span>
         <span class="chip"><span class="k">alt</span><b id="hAlt">—</b></span>
         <span class="chip"><span class="k">shadow</span><b id="hSh">—</b></span>
+        <span class="chip" id="hSkyWrap" hidden><i id="hSkyDot"></i><span class="k" id="hSkyK">sky</span><b id="hSky">—</b></span>
       </div>
     </div>
     <div class="hud hud-bot" aria-hidden="true"><span class="chip exp" id="hudExp">—</span></div>
@@ -298,6 +320,14 @@ input[type=range].hd{width:100%;height:44px;accent-color:var(--cam)}
       </div>
       <div class="note">The 180° rule: shutter = 1 / (2 × frame rate), so motion blur looks like film. Exposure is then set with ND and the iris, not the shutter. For slow motion at 48–120 fps the shutter follows the frame rate. Brightness is a clear-sky estimate (±1–2 stops for haze, cloud, snow or sand). Confirm on your meter, zebras or waveform.</div>
     </details>
+  </section>
+
+  <section class="card" data-tab="light" hidden id="skyCard">
+    <div class="skyhead"><h2>Sunrise &amp; sunset sky</h2><span class="mono" id="skyStatus"></span></div>
+    <div class="skygrid"><div class="skytile" id="skyRise"></div><div class="skytile" id="skySet"></div></div>
+    <div class="strip" id="skyStrip" aria-label="Next 16 days: morning and evening sky scores. Tap a day to plan it."></div>
+    <div class="note">Left bar = sunrise, right bar = sunset. The score looks at high and mid cloud overhead (the canvas that lights up) and low cloud 80 and 250 km toward the sun (which blocks the light), plus rain and haze. It’s a forecast-based estimate, not a promise. Weather data by <a href="https://open-meteo.com/" style="color:inherit">Open-Meteo.com</a> (CC BY 4.0). To get it, the location’s coordinates (rounded to about 1 km) are sent to Open-Meteo.</div>
+    <div class="field" style="margin-top:8px"><button class="btn small" id="skyRefresh">Refresh forecast</button></div>
   </section>
 
   <section class="card" data-tab="light" hidden>
@@ -936,12 +966,66 @@ function sceneEVAdjusted(alt, verdict, blocked, skyKey, cal) {
   return { ev: base.ev + off + (cal || 0), base: base.ev, why: sk.diffuse && alt >= T.SUNRISE ? 'diffuse light, direction matters little' : base.why, sky: sk };
 }
 
+/* ---------- Sunrise / sunset sky quality (cloud forecast heuristic) ----------
+   Colour needs (1) a canvas: high/mid cloud overhead to catch the light, ideally ~30-60% cover, and
+   (2) a clear light path: no low cloud toward the sun, where it would block the light before it reaches the canvas.
+   Inputs are cloud cover fractions in % from a forecast at three points: overhead, 80 km and 250 km toward the sun.
+   This is a heuristic, not a measurement; it encodes common photographers' rules of thumb. */
+function destPoint(lat, lon, bearing, km) {
+  var d = km / 6371, b = bearing * RAD, p1 = lat * RAD, l1 = lon * RAD;
+  var p2 = Math.asin(Math.sin(p1) * Math.cos(d) + Math.cos(p1) * Math.sin(d) * Math.cos(b));
+  var l2 = l1 + Math.atan2(Math.sin(b) * Math.sin(d) * Math.cos(p1), Math.cos(d) - Math.sin(p1) * Math.sin(p2));
+  return { lat: p2 * DEG, lon: normLon(l2 * DEG) };
+}
+var SKY_RATINGS = [
+  { min: 80, key: 'epic',  name: 'Epic',  color: '#ff4f7b' },
+  { min: 60, key: 'great', name: 'Great', color: '#ff7a3d' },
+  { min: 40, key: 'good',  name: 'Good',  color: '#f2a23a' },
+  { min: 20, key: 'fair',  name: 'Fair',  color: '#a39274' },
+  { min: 0,  key: 'poor',  name: 'Poor',  color: '#6b7280' }
+];
+function skyQuality(f) {
+  var hi = (f.high || 0) / 100, mid = (f.mid || 0) / 100, low = (f.low || 0) / 100;
+  var canvas = 1 - (1 - hi) * (1 - 0.8 * mid);                               // fraction of sky with a canvas
+  var canvasScore = canvas <= 0.55 ? canvas / 0.55 : Math.max(0.3, 1 - (canvas - 0.55) / 0.6);
+  var deck = Math.max(0, ((f.midFar || 0) - 70) / 30) * 0.6;                  // solid mid deck far toward the sun
+  var block = Math.min(1, Math.max((f.lowNear || 0) / 100, 0.85 * (f.lowFar || 0) / 100, deck));
+  var path = Math.pow(1 - block, 1.5);
+  var localLow = 1 - 0.75 * low;
+  var rain = 1 - 0.6 * (f.rain || 0) / 100;
+  var visKm = f.visKm == null ? 50 : f.visKm, vis = visKm < 10 ? 0.55 + 0.045 * visKm : 1;
+  var score = Math.round(100 * path * localLow * rain * vis * (0.28 + 0.72 * canvasScore));
+  var r = SKY_RATINGS.filter(function (x) { return score >= x.min; })[0];
+  var clear = canvas < 0.1 && block < 0.25 && low < 0.25;
+  var notes = [];
+  if (clear) notes.push('Almost no cloud: clean golden light, but little colour in the sky');
+  else if (canvas < 0.25) notes.push('Only a little high/mid cloud (' + Math.round(canvas * 100) + '%) to catch colour');
+  else if (canvas <= 0.7) notes.push('Good canvas: ' + Math.round(canvas * 100) + '% high/mid cloud overhead to light up');
+  else notes.push('Heavy cloud overhead (' + Math.round(canvas * 100) + '%): colour mostly at breaks and edges');
+  if (block >= 0.5) notes.push('Low cloud toward the sun (' + Math.round(Math.max(f.lowNear || 0, f.lowFar || 0)) + '%) will likely block the light');
+  else if (block >= 0.25) notes.push('Some low cloud toward the sun may dim it');
+  else if (!clear) notes.push('Light path toward the sun looks open');
+  if (low >= 0.5) notes.push('Low cloud overhead (' + Math.round(low * 100) + '%) may hide the show');
+  if ((f.rain || 0) >= 40) notes.push('Rain likely (' + Math.round(f.rain) + '%)');
+  if (visKm < 10) notes.push('Hazy or murky (visibility ' + visKm.toFixed(0) + ' km)');
+  return { score: score, rating: clear && score >= 20 && score < 40 ? { key: 'clear', name: 'Clear', color: '#f3d98f' } : r,
+    canvas: canvas, block: block, notes: notes };
+}
+/* Linear interpolation of an hourly forecast series (unix seconds) at a UTC ms instant; null outside the range. */
+function forecastAt(times, values, ms) {
+  var t = ms / 1000; if (!times || !times.length || t < times[0] || t > times[times.length - 1]) return null;
+  var i = Math.min(times.length - 2, Math.floor((t - times[0]) / (times[1] - times[0])));
+  while (i > 0 && times[i] > t) i--; while (i < times.length - 2 && times[i + 1] < t) i++;
+  var a = values[i], b = values[i + 1]; if (a == null || b == null) return a == null ? b : a;
+  return a + (b - a) * (t - times[i]) / (times[i + 1] - times[i]);
+}
+
 root.SolarCore = { T: T, PHASES: PHASES, sunPosition: sunPosition, makeZone: makeZone, fmtOffset: fmtOffset, pad2: pad2,
   wallParts: wallParts, localMidnight: localMidnight, guessZone: guessZone, zoneCoords: zoneCoords, validIana: validIana,
   computeDay: computeDay, phaseOf: phaseOf, colorTempK: colorTempK, kelvinRGB: kelvinRGB, harshness: harshness,
   lightDescription: lightDescription, shadowInfo: shadowInfo, compass16: compass16, angDiff: angDiff, cameraRelation: cameraRelation,
   obstructionThreshold: obstructionThreshold, normLon: normLon, sceneEV: sceneEV, cineExposure: cineExposure, cineWB: cineWB, magneticDeclination: magneticDeclination, lensFOV: lensFOV, sunInFrame: sunInFrame,
-  SENSORS: SENSORS, ASPECTS: ASPECTS, SKY: SKY, sceneEVAdjusted: sceneEVAdjusted, mod: mod, SHADOW_CAP: SHADOW_CAP };
+  SENSORS: SENSORS, ASPECTS: ASPECTS, SKY: SKY, sceneEVAdjusted: sceneEVAdjusted, destPoint: destPoint, skyQuality: skyQuality, forecastAt: forecastAt, SKY_RATINGS: SKY_RATINGS, mod: mod, SHADOW_CAP: SHADOW_CAP };
 })(typeof window !== 'undefined' ? window : globalThis);
 </script>
 
@@ -1007,7 +1091,7 @@ function recomputeDay() {
   var sc = $('scrub'); sc.max = day.minutes; sc.value = st.t;
   paintTrack(); paintTicks(); paintMarks(); renderEvents(); renderZoneNote(); renderLocNote(); renderDeclination(); renderLensNote(); sky.drawDay();
   $('date').value = dateStr(st.date);
-  update(); renderNow();
+  update(); renderNow(); renderSky(); scheduleForecast(false);
 }
 function todayAt() {
   // "today" at the location (not the browser): wall date of now in the location zone
@@ -1086,6 +1170,7 @@ function update() {
   highlightEvent(ms);
   sky.update(alt, az, sh, blocked);
   renderCine(alt, rel.verdict, blocked);
+  if (st._sky) updateSkyChip();
   saveHashSoon();
 }
 function currentFOV() { return S.lensFOV(st.lens.mm, st.lens.sensor, st.lens.aspect); }
@@ -1622,7 +1707,103 @@ function setTab(t) {
   document.querySelectorAll('.tabs button').forEach(function (b) { var on = b.dataset.t === t; b.classList.toggle('on', on); b.setAttribute('aria-selected', String(on)); });
   st.tab = t;
 }
+/* ---------- Cloud forecast (Open-Meteo) ---------- */
+var fc = { key: null, data: null, at: 0, status: 'idle', err: '', ctl: null, timer: null, days: null };
+var FC_POINTS = ['here', 'setNear', 'setFar', 'riseNear', 'riseFar'];
+function fcAzimuths() {
+  var r = findEvent('SUNRISE_R'), s = findEvent('SUNRISE_S');
+  return { rise: r ? S.sunPosition(r.ms, st.lat, st.lon).azimuth : 90, set: s ? S.sunPosition(s.ms, st.lat, st.lon).azimuth : 270 };
+}
+function scheduleForecast(force) { clearTimeout(fc.timer); fc.timer = setTimeout(function () { loadForecast(force); }, force ? 0 : 900); }
+function loadForecast(force) {
+  var lat = Math.round(st.lat * 100) / 100, lon = Math.round(st.lon * 100) / 100, az = fcAzimuths();
+  var key = lat + ',' + lon + ',' + Math.round(az.rise / 5) + ',' + Math.round(az.set / 5);
+  if (!force && fc.key === key && fc.data && Date.now() - fc.at < 3600000) { renderSky(); return; }
+  if (Math.abs(lat) > 89) { fc.status = 'error'; fc.err = 'No cloud forecast at the poles.'; renderSky(); return; }
+  var pts = [{ lat: lat, lon: lon }, S.destPoint(lat, lon, az.set, 80), S.destPoint(lat, lon, az.set, 250), S.destPoint(lat, lon, az.rise, 80), S.destPoint(lat, lon, az.rise, 250)];
+  var url = 'https://api.open-meteo.com/v1/forecast?latitude=' + pts.map(function (p) { return p.lat.toFixed(2); }).join(',') +
+    '&longitude=' + pts.map(function (p) { return p.lon.toFixed(2); }).join(',') +
+    '&hourly=cloud_cover_low,cloud_cover_mid,cloud_cover_high,precipitation_probability,visibility&past_days=1&forecast_days=16&timeformat=unixtime&timezone=GMT';   // past_days: a local morning can fall before 00:00 UTC
+  if (fc.ctl) try { fc.ctl.abort(); } catch (e) {}
+  fc.ctl = window.AbortController ? new AbortController() : null;
+  fc.status = 'loading'; renderSky();
+  fetch(url, fc.ctl ? { signal: fc.ctl.signal } : {}).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+    .then(function (j) {
+      if (!Array.isArray(j) || j.length !== 5 || !j[0].hourly || !j[0].hourly.time) throw new Error('unexpected response');
+      fc.data = {}; FC_POINTS.forEach(function (k, i) { fc.data[k] = j[i].hourly; });
+      fc.key = key; fc.at = Date.now(); fc.status = 'ok'; fc.days = null; renderSky();
+    })
+    .catch(function (e) {
+      if (e && e.name === 'AbortError') return;
+      fc.status = 'error'; fc.err = navigator.onLine === false ? 'You’re offline.' : 'Couldn’t reach the forecast service (offline, or blocked in this viewer).';
+      renderSky();
+    });
+}
+/* Score one sunrise/sunset instant from the forecast. which: 'rise' | 'set' */
+function skyAt(ms, which) {
+  if (!fc.data) return null;
+  var g = function (pt, v) { var h = fc.data[pt]; return S.forecastAt(h.time, h[v], ms); };
+  var near = which + 'Near', far = which + 'Far';
+  var f = { high: g('here', 'cloud_cover_high'), mid: g('here', 'cloud_cover_mid'), low: g('here', 'cloud_cover_low'),
+    lowNear: g(near, 'cloud_cover_low'), lowFar: g(far, 'cloud_cover_low'), midFar: g(far, 'cloud_cover_mid'),
+    rain: g('here', 'precipitation_probability'), visKm: g('here', 'visibility') };
+  if (f.high == null || f.low == null) return null;
+  if (f.visKm != null) f.visKm /= 1000;
+  var q = S.skyQuality(f); q.f = f; return q;
+}
+function skyTile(el, label, ev, which) {
+  if (!ev) { var m = day.missing.filter(function (x) { return x.key === (which === 'rise' ? 'SUNRISE_R' : 'SUNRISE_S'); })[0];
+    el.className = 'skytile na'; el.innerHTML = '<div class="when">' + label + '</div>' + (m ? m.why : 'Not on this date') + '.'; return null; }
+  var q = skyAt(ev.ms, which);
+  var when = '<div class="when">' + label + ' <b>' + fmtHM(ev.ms) + '</b></div>';
+  if (!q) { el.className = 'skytile na'; el.innerHTML = when + (fc.status === 'ok' ? 'Outside the 16-day forecast.' : fc.status === 'loading' ? 'Loading forecast…' : 'No forecast.'); return null; }
+  var f = q.f, r = function (v) { return v == null ? '–' : Math.round(v); };
+  el.className = 'skytile';
+  el.innerHTML = when + '<div class="sc"><b>' + q.score + '</b><span style="color:' + q.rating.color + '">' + q.rating.name + '</span></div>' +
+    '<div class="bar"><i style="width:' + q.score + '%;background:' + q.rating.color + '"></i></div><ul>' + q.notes.map(function (n) { return '<li>' + n + '</li>'; }).join('') + '</ul>' +
+    '<div class="raw">high ' + r(f.high) + ' · mid ' + r(f.mid) + ' · low ' + r(f.low) + ' · toward sun low ' + r(f.lowNear) + '/' + r(f.lowFar) + ' · rain ' + r(f.rain) + '%</div>';
+  return q;
+}
+function renderSky() {
+  if (!day) return;
+  var st_ = $('skyStatus');
+  st_.textContent = fc.status === 'loading' ? 'loading…' : fc.status === 'error' ? fc.err : fc.status === 'ok' ? 'updated ' + new Date(fc.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
+  var qr = skyTile($('skyRise'), 'Sunrise', findEvent('SUNRISE_R'), 'rise');
+  var qs = skyTile($('skySet'), 'Sunset', findEvent('SUNRISE_S'), 'set');
+  st._sky = { rise: qr, set: qs };
+  renderSkyStrip(); updateSkyChip();
+}
+function renderSkyStrip() {
+  var el = $('skyStrip');
+  if (!fc.data) { el.innerHTML = ''; return; }
+  if (!fc.days) {   // compute sunrise/sunset for each forecast day once per fetch
+    fc.days = []; var today = todayAt();
+    for (var k = 0; k < 16; k++) {
+      var dt = addDays({ y: today.y, m: today.m, d: today.d }, k), D = S.computeDay(st.lat, st.lon, zone, dt.y, dt.m, dt.d);
+      var ev = function (key) { for (var i = 0; i < D.events.length; i++) if (D.events[i].key === key) return D.events[i]; return null; };
+      var r = ev('SUNRISE_R'), s = ev('SUNRISE_S');
+      fc.days.push({ dt: dt, rise: r ? skyAt(r.ms, 'rise') : null, set: s ? skyAt(s.ms, 'set') : null });
+    }
+  }
+  var wd = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
+  el.innerHTML = fc.days.map(function (o, i) {
+    var g = new Date(0); g.setUTCFullYear(o.dt.y, o.dt.m - 1, o.dt.d);
+    var bar = function (q) { return q ? '<i style="height:' + Math.max(4, q.score * 0.44) + 'px;background:' + q.rating.color + '"></i>' : '<i style="height:2px;background:var(--line)"></i>'; };
+    var sel = dateStr(o.dt) === dateStr(st.date);
+    var lab = wd[g.getUTCDay()] + ' ' + o.dt.d + ': sunrise ' + (o.rise ? o.rise.score + ' ' + o.rise.rating.name : 'n/a') + ', sunset ' + (o.set ? o.set.score + ' ' + o.set.rating.name : 'n/a');
+    return '<button type="button" data-i="' + i + '" class="' + (sel ? 'sel' : '') + '" aria-label="' + lab + '" title="' + lab + '"><span class="bars">' + bar(o.rise) + bar(o.set) + '</span><span>' + wd[g.getUTCDay()] + '</span><span>' + o.dt.d + '</span></button>';
+  }).join('');
+}
+function updateSkyChip() {
+  var w = $('hSkyWrap'), sk = st._sky; if (!sk) { w.hidden = true; return; }
+  var useSet = !day.noon || msAt(st.t) >= day.noon.ms, q = useSet ? sk.set : sk.rise;
+  if (!q) { w.hidden = true; return; }
+  w.hidden = false; $('hSkyK').textContent = useSet ? 'sunset sky' : 'sunrise sky';
+  $('hSky').textContent = q.score + ' ' + q.rating.name; $('hSkyDot').style.background = q.rating.color;
+}
 function bindQuickWins() {
+  $('skyRefresh').onclick = function () { loadForecast(true); };
+  $('skyStrip').addEventListener('click', function (e) { var b = e.target.closest('button'); if (!b || !fc.days) return; setDate(fc.days[+b.dataset.i].dt); });
   document.querySelectorAll('.tabs button').forEach(function (b) { b.addEventListener('click', function () { setTab(b.dataset.t); }); });
   var sel = $('lensSensor'); sel.innerHTML = Object.keys(S.SENSORS).map(function (k) { return '<option value="' + k + '">' + S.SENSORS[k].name + '</option>'; }).join('');
   $('cSky').innerHTML = Object.keys(S.SKY).map(function (k) { return '<option value="' + k + '">' + S.SKY[k].name + '</option>'; }).join('');

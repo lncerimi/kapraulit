@@ -109,6 +109,16 @@ table.ev tr{cursor:pointer}
 .results button{text-align:left;min-height:44px;border-radius:8px;border:1px solid var(--line);background:var(--panel2);padding:6px 10px;font-size:14px}
 .toast{position:fixed;left:50%;top:70px;transform:translateX(-50%);background:#222a3a;color:#fff;padding:10px 14px;border-radius:10px;z-index:3000;font-size:14px;display:none;max-width:90vw;border:1px solid #445}
 details summary{cursor:pointer;min-height:32px;color:var(--muted)}
+#nightFx{position:fixed;inset:0;background:#e00000;mix-blend-mode:multiply;pointer-events:none;z-index:5000;display:none}
+html.night #nightFx{display:block}
+.nowline{display:block;width:100%;text-align:left;margin-top:2px;min-height:32px;border:0;background:transparent;padding:0;font-family:var(--mono);font-variant-numeric:tabular-nums;font-size:13px;color:var(--muted);cursor:pointer}
+.nowline b{color:var(--text);font-weight:600}
+.frameline{margin-top:6px;font-size:14px;font-weight:600}
+.frameline.in{color:#ffcf6b}.frameline.near{color:#ffb547}
+[data-theme="light"] .frameline.in,[data-theme="light"] .frameline.near{color:#8a5a00}
+.lensrow{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:10px}
+@media (min-width:600px){.lensrow{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.btn.on{background:var(--cam);color:#001318;border-color:transparent;font-weight:600}
 .heading-row{display:grid;grid-template-columns:1fr 92px;gap:8px;align-items:center}
 input[type=range].hd{width:100%;height:44px;accent-color:var(--cam)}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
@@ -125,7 +135,8 @@ input[type=range].hd{width:100%;height:44px;accent-color:var(--cam)}
 <header class="top">
   <h1>Sun &amp; Lighting Planner</h1>
   <button class="btn small" id="shareBtn" title="Copy a link to this exact spot, date, time and heading">Share</button>
-  <button class="btn small" id="themeBtn" aria-label="Toggle light/dark">Light</button>
+  <button class="btn small" id="wakeBtn" title="Keep the screen from sleeping" aria-pressed="false">Screen on</button>
+  <button class="btn small" id="themeBtn" aria-label="Change theme: dark, red night vision, light">Red</button>
 </header>
 
 <div class="layout">
@@ -147,6 +158,7 @@ input[type=range].hd{width:100%;height:44px;accent-color:var(--cam)}
       <span class="tzlab" id="tzlab"></span>
       <span class="phasechip"><i id="phaseDot"></i><span id="phaseName">—</span></span>
     </div>
+    <button class="nowline" id="nowLine" type="button" title="Jump to the current time"></button>
     <div class="trackwrap">
       <input type="range" class="time" id="scrub" min="0" max="1440" step="1" value="720" aria-label="Time of day (location local time)">
       <div class="ticks" id="ticks"></div>
@@ -171,6 +183,7 @@ input[type=range].hd{width:100%;height:44px;accent-color:var(--cam)}
     <h2>Camera vs sun</h2>
     <div class="big" id="vBig">—</div>
     <div class="why" id="vWhy"></div>
+    <div class="frameline" id="vFrame"></div>
     <div class="heading-row" style="margin-top:10px">
       <input type="range" class="hd" id="camRange" min="0" max="359" step="1" value="0" aria-label="Camera heading (degrees true)">
       <input class="in num" id="camNum" type="number" min="0" max="359" step="1" inputmode="numeric" aria-label="Camera heading degrees">
@@ -179,8 +192,16 @@ input[type=range].hd{width:100%;height:44px;accent-color:var(--cam)}
       <button class="btn small" id="camAtSun">Point at sun</button>
       <button class="btn small" id="camAway">Sun behind me</button>
       <button class="btn small" id="camSide">Sun from side</button>
+      <button class="btn small" id="compassBtn" aria-pressed="false">Use phone compass</button>
     </div>
-    <div class="note">Drag the cyan handle on the map ring, or use the slider. Heading is degrees from <b>true</b> north. A phone compass shows <b>magnetic</b> north, which can differ by several degrees depending on where you are — switch your compass app to true north, or allow for the local declination.</div>
+    <div class="lensrow">
+      <div><label class="f" for="lensMm">Focal length (mm)</label><input class="in num" id="lensMm" type="number" min="4" max="1200" step="1" inputmode="numeric"></div>
+      <div><label class="f" for="lensSensor">Sensor</label><select class="in" id="lensSensor"></select></div>
+      <div><label class="f" for="lensAspect">Frame</label><select class="in" id="lensAspect"><option value="16:9">16:9</option><option value="2.39">2.39:1 scope</option><option value="1.85">1.85:1</option><option value="4:3">4:3</option><option value="3:2">3:2 (stills)</option><option value="9:16">9:16 vertical</option></select></div>
+      <div><label class="f" for="lensTilt">Tilt (° up, − down)</label><input class="in num" id="lensTilt" type="number" min="-90" max="90" step="1" inputmode="numeric"></div>
+    </div>
+    <div class="note" id="fovNote"></div>
+    <div class="note">Drag the cyan handle on the map ring, use the slider, or follow your phone’s compass. Heading is degrees from <b>true</b> north. <span id="declNote"></span></div>
   </section>
 
   <section class="card cine" aria-live="polite">
@@ -193,7 +214,22 @@ input[type=range].hd{width:100%;height:44px;accent-color:var(--cam)}
       <div class="ro"><div class="k">White balance</div><div class="v" id="cWb">—</div><div class="s" id="cWbS"></div></div>
       <div class="ro"><div class="k">Scene (est.)</div><div class="v" id="cEv">—</div><div class="s" id="cEvS"></div></div>
     </div>
+    <div class="inrow" style="margin-top:10px">
+      <div><label class="f" for="cSky">Sky / surroundings</label><select class="in" id="cSky"></select></div>
+      <div><label class="f">Meter calibration</label><div class="field"><span class="mono" id="cCalLab" style="min-height:44px;display:inline-flex;align-items:center">none</span><button class="btn small" id="cCalClear" style="display:none">Clear</button></div></div>
+    </div>
     <div class="desc" id="cTips"></div>
+    <details style="margin-top:8px">
+      <summary>Calibrate from a real exposure</summary>
+      <div class="note" style="margin-top:4px">On location, set the scrubber to now, get a correct exposure (meter, zebras or false color), enter those settings and press Calibrate. The difference from the model is applied at every time of day, which covers haze or cloud the model can’t know about.</div>
+      <div class="lensrow">
+        <div><label class="f" for="calShut">Shutter 1/…</label><input class="in num" id="calShut" type="number" min="1" max="16000" value="48"></div>
+        <div><label class="f" for="calF">Aperture f/</label><input class="in num" id="calF" type="number" min="0.7" max="64" step="0.1" value="2.8"></div>
+        <div><label class="f" for="calIso">ISO</label><input class="in num" id="calIso" type="number" min="25" max="409600" value="800"></div>
+        <div><label class="f" for="calNd">ND in use (stops)</label><input class="in num" id="calNd" type="number" min="0" max="15" step="1" value="0"></div>
+      </div>
+      <div class="field" style="margin-top:6px"><button class="btn small primary" id="calBtn">Calibrate to this moment</button></div>
+    </details>
     <details style="margin-top:8px">
       <summary>Camera setup</summary>
       <label class="f" for="cPreset" style="margin-top:6px">Preset</label>
@@ -302,6 +338,7 @@ input[type=range].hd{width:100%;height:44px;accent-color:var(--cam)}
  </main>
 </div>
 <div class="toast" id="toast"></div>
+<div id="nightFx" aria-hidden="true"></div>
 
 <!-- ===================================================================== -->
 <!-- SOLAR CORE: pure computation, no DOM, no network. Tested standalone.   -->
@@ -755,11 +792,108 @@ function cineWB(alt, blocked) {
   return { k: 5600, why: 'daylight balance; warm it in the grade if you want an afternoon feel' };
 }
 
+/* ---------- Magnetic declination: World Magnetic Model WMM2025 (NOAA/BGS), valid 2025.0-2030.0 ----------
+   Spherical-harmonic synthesis to degree 12. Returns declination (deg, + = east) and horizontal intensity (nT).
+   True bearing = magnetic bearing + declination. */
+var WMM_EPOCH = 2025.0, WMM_DATA = "1,0,-29351.8,0.0,12.0,0.0;1,1,-1410.8,4545.4,9.7,-21.5;2,0,-2556.6,0.0,-11.6,0.0;2,1,2951.1,-3133.6,-5.2,-27.7;2,2,1649.3,-815.1,-8.0,-12.1;3,0,1361.0,0.0,-1.3,0.0;3,1,-2404.1,-56.6,-4.2,4.0;3,2,1243.8,237.5,0.4,-0.3;3,3,453.6,-549.5,-15.6,-4.1;4,0,895.0,0.0,-1.6,0.0;4,1,799.5,278.6,-2.4,-1.1;4,2,55.7,-133.9,-6.0,4.1;4,3,-281.1,212.0,5.6,1.6;4,4,12.1,-375.6,-7.0,-4.4;5,0,-233.2,0.0,0.6,0.0;5,1,368.9,45.4,1.4,-0.5;5,2,187.2,220.2,0.0,2.2;5,3,-138.7,-122.9,0.6,0.4;5,4,-142.0,43.0,2.2,1.7;5,5,20.9,106.1,0.9,1.9;6,0,64.4,0.0,-0.2,0.0;6,1,63.8,-18.4,-0.4,0.3;6,2,76.9,16.8,0.9,-1.6;6,3,-115.7,48.8,1.2,-0.4;6,4,-40.9,-59.8,-0.9,0.9;6,5,14.9,10.9,0.3,0.7;6,6,-60.7,72.7,0.9,0.9;7,0,79.5,0.0,-0.0,0.0;7,1,-77.0,-48.9,-0.1,0.6;7,2,-8.8,-14.4,-0.1,0.5;7,3,59.3,-1.0,0.5,-0.8;7,4,15.8,23.4,-0.1,0.0;7,5,2.5,-7.4,-0.8,-1.0;7,6,-11.1,-25.1,-0.8,0.6;7,7,14.2,-2.3,0.8,-0.2;8,0,23.2,0.0,-0.1,0.0;8,1,10.8,7.1,0.2,-0.2;8,2,-17.5,-12.6,0.0,0.5;8,3,2.0,11.4,0.5,-0.4;8,4,-21.7,-9.7,-0.1,0.4;8,5,16.9,12.7,0.3,-0.5;8,6,15.0,0.7,0.2,-0.6;8,7,-16.8,-5.2,-0.0,0.3;8,8,0.9,3.9,0.2,0.2;9,0,4.6,0.0,-0.0,0.0;9,1,7.8,-24.8,-0.1,-0.3;9,2,3.0,12.2,0.1,0.3;9,3,-0.2,8.3,0.3,-0.3;9,4,-2.5,-3.3,-0.3,0.3;9,5,-13.1,-5.2,0.0,0.2;9,6,2.4,7.2,0.3,-0.1;9,7,8.6,-0.6,-0.1,-0.2;9,8,-8.7,0.8,0.1,0.4;9,9,-12.9,10.0,-0.1,0.1;10,0,-1.3,0.0,0.1,0.0;10,1,-6.4,3.3,0.0,0.0;10,2,0.2,0.0,0.1,-0.0;10,3,2.0,2.4,0.1,-0.2;10,4,-1.0,5.3,-0.0,0.1;10,5,-0.6,-9.1,-0.3,-0.1;10,6,-0.9,0.4,0.0,0.1;10,7,1.5,-4.2,-0.1,0.0;10,8,0.9,-3.8,-0.1,-0.1;10,9,-2.7,0.9,-0.0,0.2;10,10,-3.9,-9.1,-0.0,-0.0;11,0,2.9,0.0,0.0,0.0;11,1,-1.5,0.0,-0.0,-0.0;11,2,-2.5,2.9,0.0,0.1;11,3,2.4,-0.6,0.0,-0.0;11,4,-0.6,0.2,0.0,0.1;11,5,-0.1,0.5,-0.1,-0.0;11,6,-0.6,-0.3,0.0,-0.0;11,7,-0.1,-1.2,-0.0,0.1;11,8,1.1,-1.7,-0.1,-0.0;11,9,-1.0,-2.9,-0.1,0.0;11,10,-0.2,-1.8,-0.1,0.0;11,11,2.6,-2.3,-0.1,0.0;12,0,-2.0,0.0,0.0,0.0;12,1,-0.2,-1.3,0.0,-0.0;12,2,0.3,0.7,-0.0,0.0;12,3,1.2,1.0,-0.0,-0.1;12,4,-1.3,-1.4,-0.0,0.1;12,5,0.6,-0.0,-0.0,-0.0;12,6,0.6,0.6,0.1,-0.0;12,7,0.5,-0.1,-0.0,-0.0;12,8,-0.1,0.8,0.0,0.0;12,9,-0.4,0.1,0.0,-0.0;12,10,-0.2,-1.0,-0.1,-0.0;12,11,-1.3,0.1,-0.0,0.0;12,12,-0.7,0.2,-0.1,-0.1", wmmC = null;
+function wmmLoad() {
+  if (wmmC) return wmmC;
+  wmmC = {};
+  WMM_DATA.split(';').forEach(function (r) { var p = r.split(',').map(Number); wmmC[p[0] + '_' + p[1]] = p; });
+  return wmmC;
+}
+function magneticDeclination(lat, lon, decYear) {
+  var C = wmmLoad(), clamped = false;
+  if (decYear < WMM_EPOCH) { decYear = WMM_EPOCH; clamped = true; }
+  if (decYear > WMM_EPOCH + 5) { decYear = WMM_EPOCH + 5; clamped = true; }
+  var dt = decYear - WMM_EPOCH;
+  lat = Math.max(-89.99, Math.min(89.99, lat));
+  var phi = lat * RAD, lam = normLon(lon) * RAD;
+  // geodetic (WGS84, sea level) -> geocentric spherical
+  var A = 6378.137, f = 1 / 298.257223563, e2 = f * (2 - f), sp = Math.sin(phi), cp = Math.cos(phi);
+  var Rc = A / Math.sqrt(1 - e2 * sp * sp), pp = Rc * cp, zz = Rc * (1 - e2) * sp;
+  var r = Math.sqrt(pp * pp + zz * zz), phc = Math.asin(zz / r);
+  var x = Math.sin(phc), cphc = Math.cos(phc), a = 6371.2;
+  // unnormalised associated Legendre P[n][m](x) without Condon-Shortley phase, and dP/dphi'
+  var N = 12, P = [], dP = [];
+  for (var n = 0; n <= N + 1; n++) { P.push(new Array(N + 2).fill(0)); dP.push(new Array(N + 2).fill(0)); }
+  for (var m = 0; m <= N; m++) {
+    var pmm = 1; for (var k = 1; k <= m; k++) pmm *= (2 * k - 1) * cphc;
+    P[m][m] = pmm;
+    if (m + 1 <= N) P[m + 1][m] = x * (2 * m + 1) * pmm;
+    for (n = m + 2; n <= N; n++) P[n][m] = ((2 * n - 1) * x * P[n - 1][m] - (n + m - 1) * P[n - 2][m]) / (n - m);
+  }
+  for (n = 1; n <= N; n++) for (m = 0; m <= n; m++) {
+    // dP/dphi' = cos(phi') dP/dx, with dP/dx = (n x P_n^m - (n+m) P_{n-1}^m) / (x^2 - 1)
+    var pn1 = n - 1 >= m ? P[n - 1][m] : 0;
+    dP[n][m] = (n * x * P[n][m] - (n + m) * pn1) / (-cphc);
+  }
+  var fact = function (q) { var o = 1; for (var i = 2; i <= q; i++) o *= i; return o; };
+  var X = 0, Y = 0, Z = 0;
+  for (n = 1; n <= N; n++) {
+    var ar = Math.pow(a / r, n + 2);
+    for (m = 0; m <= n; m++) {
+      var c = C[n + '_' + m], g = c[2] + dt * c[4], h = c[3] + dt * c[5];
+      var S = m === 0 ? 1 : Math.sqrt(2 * fact(n - m) / fact(n + m));
+      var cm = Math.cos(m * lam), sm = Math.sin(m * lam), Pn = S * P[n][m], dPn = S * dP[n][m];
+      X += -ar * (g * cm + h * sm) * dPn;
+      Y += ar * m * (g * sm - h * cm) * Pn / cphc;
+      Z += -(n + 1) * ar * (g * cm + h * sm) * Pn;
+    }
+  }
+  var psi = phc - phi, Xg = X * Math.cos(psi) - Z * Math.sin(psi);
+  return { declination: Math.atan2(Y, Xg) * DEG, horizontal: Math.sqrt(Xg * Xg + Y * Y), clamped: clamped };
+}
+
+/* ---------- Lens / framing ---------- */
+var SENSORS = { ff: { w: 36, name: 'Full frame' }, eq: { w: 36, name: '35mm-equivalent (phones)' }, s35: { w: 24.89, name: 'Super 35' },
+  apsc: { w: 23.5, name: 'APS-C' }, mft: { w: 17.3, name: 'Micro Four Thirds' }, one: { w: 13.2, name: '1-inch' } };
+var ASPECTS = { '16:9': 16 / 9, '2.39': 2.39, '1.85': 1.85, '4:3': 4 / 3, '3:2': 1.5, '9:16': 9 / 16 };
+function lensFOV(mm, sensorKey, aspectKey) {
+  var w = (SENSORS[sensorKey] || SENSORS.ff).w, asp = ASPECTS[aspectKey] || 16 / 9;
+  var fw = asp >= 1 ? w : w * asp;          // vertical framing (9:16): the 16:9 frame turned on its side
+  var fh = fw / asp;
+  return { h: 2 * Math.atan(fw / (2 * mm)) * DEG, v: 2 * Math.atan(fh / (2 * mm)) * DEG };
+}
+/* Where the sun sits in a level (no-roll) camera frame: rectilinear projection. */
+function sunInFrame(sunAz, sunAlt, heading, tilt, fov) {
+  var sa = sunAlt * RAD, sz = sunAz * RAD, hd = heading * RAD, tl = tilt * RAD;
+  var s = [Math.cos(sa) * Math.sin(sz), Math.cos(sa) * Math.cos(sz), Math.sin(sa)];          // E, N, Up
+  var fw = [Math.sin(hd) * Math.cos(tl), Math.cos(hd) * Math.cos(tl), Math.sin(tl)];
+  var rt = [Math.cos(hd), -Math.sin(hd), 0];
+  var up = [-Math.sin(hd) * Math.sin(tl), -Math.cos(hd) * Math.sin(tl), Math.cos(tl)];
+  var dot = function (a, b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; };
+  var z = dot(s, fw), xr = dot(s, rt), yu = dot(s, up);
+  if (z <= 0.0001) return { behind: true, inFrame: false, near: false };
+  var dx = Math.atan(xr / z) * DEG, dy = Math.atan(yu / z) * DEG, hh = fov.h / 2, hv = fov.v / 2;
+  var tx = Math.tan(hh * RAD), ty = Math.tan(hv * RAD), px = xr / z / tx, py = yu / z / ty;   // -1..1 inside frame
+  var inF = Math.abs(px) <= 1 && Math.abs(py) <= 1;
+  var near = !inF && Math.abs(dx) <= hh + 15 && Math.abs(dy) <= hv + 15;
+  return { behind: false, inFrame: inF, near: near, dx: dx, dy: dy, px: px, py: py };
+}
+
+/* ---------- Sky conditions (exposure) ---------- */
+var SKY = {
+  clear:    { name: 'Clear sun',                       ev: 0,    diffuse: false },
+  haze:     { name: 'Light haze',                      ev: -0.7, diffuse: false },
+  thin:     { name: 'Thin cloud (sun disc visible)',   ev: -1.7, diffuse: true },
+  overcast: { name: 'Heavy overcast',                  ev: -3.3, diffuse: true },
+  bright:   { name: 'Snow / sand / water (bright)',    ev: 1,    diffuse: false }
+};
+/* Scene EV with conditions and a user calibration offset applied. Diffuse skies ignore sun direction. */
+function sceneEVAdjusted(alt, verdict, blocked, skyKey, cal) {
+  var sk = SKY[skyKey] || SKY.clear;
+  var base = sceneEV(alt, sk.diffuse ? 'Front-lit' : verdict, sk.diffuse ? false : blocked);
+  var off = sk.ev * (alt >= T.SUNRISE || sk.ev > 0 ? 1 : 0.5);
+  return { ev: base.ev + off + (cal || 0), base: base.ev, why: sk.diffuse && alt >= T.SUNRISE ? 'diffuse light, direction matters little' : base.why, sky: sk };
+}
+
 root.SolarCore = { T: T, PHASES: PHASES, sunPosition: sunPosition, makeZone: makeZone, fmtOffset: fmtOffset, pad2: pad2,
   wallParts: wallParts, localMidnight: localMidnight, guessZone: guessZone, zoneCoords: zoneCoords, validIana: validIana,
   computeDay: computeDay, phaseOf: phaseOf, colorTempK: colorTempK, kelvinRGB: kelvinRGB, harshness: harshness,
   lightDescription: lightDescription, shadowInfo: shadowInfo, compass16: compass16, angDiff: angDiff, cameraRelation: cameraRelation,
-  obstructionThreshold: obstructionThreshold, normLon: normLon, sceneEV: sceneEV, cineExposure: cineExposure, cineWB: cineWB, mod: mod, SHADOW_CAP: SHADOW_CAP };
+  obstructionThreshold: obstructionThreshold, normLon: normLon, sceneEV: sceneEV, cineExposure: cineExposure, cineWB: cineWB, magneticDeclination: magneticDeclination, lensFOV: lensFOV, sunInFrame: sunInFrame,
+  SENSORS: SENSORS, ASPECTS: ASPECTS, SKY: SKY, sceneEVAdjusted: sceneEVAdjusted, mod: mod, SHADOW_CAP: SHADOW_CAP };
 })(typeof window !== 'undefined' ? window : globalThis);
 </script>
 
@@ -776,7 +910,8 @@ var $ = function (id) { return document.getElementById(id); };
 var st = {
   lat: null, lon: null, date: null /* {y,m,d} */, t: 720 /* minutes elapsed since local midnight */, cam: 0,
   tzMode: 'auto' /* auto | iana name | 'fixed' */, fixedMin: 0, hzE: 0, hzW: 0, subj: 6, locSource: '',
-  cine: { preset: 'cinema', fps: 24, isoBase: 800, isoMax: 3200, fPref: 2.8, fMin: 1.4, ndMax: 10 }
+  cine: { preset: 'cinema', fps: 24, isoBase: 800, isoMax: 3200, fPref: 2.8, fMin: 1.4, ndMax: 10 },
+  lens: { mm: 35, sensor: 'ff', aspect: '16:9', tilt: 0 }, sky: 'clear', cal: 0
 };
 var zone = null, zoneInfo = null, day = null;
 var CINE_PRESETS = {
@@ -822,9 +957,9 @@ function recomputeDay() {
   day = S.computeDay(st.lat, st.lon, zone, st.date.y, st.date.m, st.date.d, { hzE: st.hzE, hzW: st.hzW });
   if (st.t > day.minutes) st.t = day.minutes;
   var sc = $('scrub'); sc.max = day.minutes; sc.value = st.t;
-  paintTrack(); paintTicks(); renderEvents(); renderZoneNote(); renderLocNote(); sky.drawDay();
+  paintTrack(); paintTicks(); renderEvents(); renderZoneNote(); renderLocNote(); renderDeclination(); renderLensNote(); sky.drawDay();
   $('date').value = dateStr(st.date);
-  update();
+  update(); renderNow();
 }
 function todayAt() {
   // "today" at the location (not the browser): wall date of now in the location zone
@@ -888,14 +1023,40 @@ function update() {
   $('vBig').textContent = rel.verdict;
   $('vWhy').textContent = (rel.abs.toFixed(0)) + '° between heading ' + st.cam + '° ' + S.compass16(st.cam) + ' and sun ' + az.toFixed(0) + '°' +
     (rel.side ? ' (sun to your ' + rel.side + ')' : '') + ', sun ' + fmtDeg(alt, 0) + ' up. ' + rel.detail;
+  renderFrame(alt, az, blocked);
   highlightEvent(ms);
   sky.update(alt, az, sh, blocked);
   renderCine(alt, rel.verdict, blocked);
   saveHashSoon();
 }
+function currentFOV() { return S.lensFOV(st.lens.mm, st.lens.sensor, st.lens.aspect); }
+function renderFrame(alt, az, blocked) {
+  var el = $('vFrame'), f = currentFOV();
+  if (alt < T.SUNRISE - 0.5 || blocked) { el.className = 'frameline'; el.textContent = ''; return; }   // keep warning while the disc sits on the horizon
+  var r = S.sunInFrame(az, alt, st.cam, st.lens.tilt, f);
+  var where = function () { return Math.abs(r.dx).toFixed(0) + '° ' + (r.dx >= 0 ? 'right' : 'left') + ', ' + Math.abs(r.dy).toFixed(0) + '° ' + (r.dy >= 0 ? 'above' : 'below') + ' centre'; };
+  if (r.inFrame) { el.className = 'frameline in'; el.textContent = 'Sun is in frame (' + where() + '). Expect flare and a silhouetted subject; protect the highlights.'; }
+  else if (r.near) { el.className = 'frameline near'; el.textContent = 'Sun just outside frame (' + where() + '). Flare risk: use a hood, flag or matte box.'; }
+  else { el.className = 'frameline'; el.textContent = 'Sun out of frame at ' + st.lens.mm + 'mm.'; }
+}
+function renderLensNote() {
+  var f = currentFOV();
+  $('fovNote').textContent = 'Field of view ' + f.h.toFixed(0) + '° wide × ' + f.v.toFixed(0) + '° tall (' + S.SENSORS[st.lens.sensor].name + ', ' + st.lens.aspect.replace('2.39', '2.39:1').replace('1.85', '1.85:1') + '). The map wedge shows this width.';
+}
+function renderDeclination() {
+  var dec = S.magneticDeclination(st.lat, st.lon, st.date.y + (st.date.m - 0.5) / 12), d = dec.declination;
+  var n = 'Magnetic declination here: <b>' + Math.abs(d).toFixed(1) + '° ' + (d >= 0 ? 'E' : 'W') + '</b> (WMM2025)';
+  if (Math.abs(d) >= 0.5) n += ', so a magnetic compass reads ' + Math.abs(d).toFixed(0) + '° ' + (d >= 0 ? 'less' : 'more') + ' than these true bearings';
+  n += '. Phone-compass mode corrects for this automatically.';
+  if (dec.clamped) n += ' <span class="warn">The model covers 2025–2030; this date uses the nearest year.</span>';
+  if (dec.horizontal < 3000) n += ' <span class="warn">Close to a magnetic pole: compasses are unreliable here.</span>';
+  $('declNote').innerHTML = n;
+  st._decl = d;
+}
 function fmtFps(f) { return f === 23.976 ? '23.976' : String(f); }
 function renderCine(alt, verdict, blocked) {
-  var c = st.cine, sc = S.sceneEV(alt, verdict, blocked), x = S.cineExposure(sc.ev, c), wb = S.cineWB(alt, blocked);
+  var c = st.cine, sc = S.sceneEVAdjusted(alt, verdict, blocked, st.sky, st.cal), x = S.cineExposure(sc.ev, c), wb = S.cineWB(alt, blocked);
+  st._modelEV = sc.ev - st.cal;
   $('cShut').textContent = '1/' + x.shutterDen;
   $('cShutS').textContent = x.angle + '° at ' + fmtFps(c.fps) + ' fps';
   $('cIso').textContent = String(x.iso);
@@ -907,12 +1068,14 @@ function renderCine(alt, verdict, blocked) {
   $('cWb').textContent = wb.k + 'K';
   $('cWbS').textContent = alt < T.SUNRISE ? 'keep the blue' : alt < T.GOLDEN_TOP ? 'keep the gold' : 'daylight';
   $('cEv').textContent = 'EV ' + sc.ev.toFixed(1);
-  $('cEvS').textContent = sc.why;
+  $('cEvS').textContent = sc.why + (st.sky !== 'clear' ? ' · ' + sc.sky.name.toLowerCase() : '') + (st.cal ? ' · calibrated ' + (st.cal > 0 ? '+' : '−') + Math.abs(st.cal).toFixed(1) : '');
+  $('cCalLab').textContent = st.cal ? (st.cal > 0 ? '+' : '−') + Math.abs(st.cal).toFixed(1) + ' stops' : 'none'; $('cCalClear').style.display = st.cal ? '' : 'none';
   var tips = [], ph = S.phaseOf(alt).key;
   if (x.underStops < -0.33) tips.push('<span class="warnline">Still about ' + (-x.underStops).toFixed(1) + ' stops too bright even at f/22. Carry stronger ND (or stack filters).</span>');
   if (x.underStops > 0.33) tips.push('<span class="warnline">Still about ' + x.underStops.toFixed(1) + ' stops under. Add light, use practicals, or embrace a dark, silhouetted frame.</span>');
   x.notes.forEach(function (n) { tips.push(n + '.'); });
-  if (ph === 'harsh' && !blocked) tips.push('Harsh sun: move talent into open shade or under a diffusion frame, or backlight them and bounce fill into the face.');
+  if (sc.sky.diffuse && alt >= T.SUNRISE) tips.push('Cloud cover: soft, near-directionless light. Choose the angle for the background, not the sun; add contrast with negative fill.');
+  if (ph === 'harsh' && !blocked && !sc.sky.diffuse) tips.push('Harsh sun: move talent into open shade or under a diffusion frame, or backlight them and bounce fill into the face.');
   if (ph === 'golden' && !blocked) tips.push('Golden hour: protect the highlights (expose for the sky edge or the face, not the sun) and work fast. This light changes by the minute.');
   if (ph === 'blue' || ph === 'civil') tips.push('Twilight: a few practical lights (windows, lamps, car lights) in frame sell the blue. You have only minutes.');
   if (c.preset === 'phone' && x.ndStops) tips.push('Phones can’t stop down, so without a clip-on ND the phone will use a fast shutter and lose the filmic blur.');
@@ -1164,7 +1327,7 @@ var sky = (function () {
       var hx = (L + 9) * sx, hy = (L + 9) * sy, px = -sy * 6, py = sx * 6;
       shadowHead.setAttribute('d', 'M' + hx + ',' + hy + 'L' + (x2 + px) + ',' + (y2 + py) + 'L' + (x2 - px) + ',' + (y2 - py) + 'Z');
     }
-    var c = st.cam * Math.PI / 180, half = 25 * Math.PI / 180, wr = R * 0.9;
+    var c = st.cam * Math.PI / 180, half = Math.min(170, currentFOV().h) / 2 * Math.PI / 180, wr = R * 0.9;
     camWedge.setAttribute('d', 'M0,0L' + wr * Math.sin(c - half) + ',' + -wr * Math.cos(c - half) + 'A' + wr + ',' + wr + ' 0 0 1 ' + wr * Math.sin(c + half) + ',' + -wr * Math.cos(c + half) + 'Z');
     var hr = R + 9;
     camHandle.setAttribute('cx', hr * Math.sin(c)); camHandle.setAttribute('cy', -hr * Math.cos(c));
@@ -1233,6 +1396,10 @@ function stateHash() {
   if (st.subj !== 6) p.push('h=' + st.subj);
   var c = st.cine, cs = [c.preset, c.fps, c.isoBase, c.isoMax, c.fPref, c.fMin, c.ndMax].join(',');
   if (cs !== 'cinema,24,800,3200,2.8,1.4,10') p.push('cine=' + cs);
+  var L = st.lens, ls = [L.mm, L.sensor, L.aspect, L.tilt].join(',');
+  if (ls !== '35,ff,16:9,0') p.push('lens=' + ls);
+  if (st.sky !== 'clear') p.push('sky=' + st.sky);
+  if (st.cal) p.push('cal=' + st.cal);
   return '#' + p.join('&');
 }
 function saveHash() { try { history.replaceState(null, '', stateHash()); } catch (e) { /* sandboxed frame: sharing still works via the Share button */ } }
@@ -1289,7 +1456,10 @@ function bind() {
     $(id).addEventListener('change', function () { if (id !== 'cFps') { st.cine.preset = 'custom'; $('cPreset').value = 'custom'; } cineFromInputs(); cineToInputs(); schedule(); });
   });
   $('subj').addEventListener('input', function () { var v = parseFloat(this.value); if (v > 0) { st.subj = v; schedule(); } });
-  $('themeBtn').onclick = function () { setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); };
+  $('themeBtn').onclick = function () { var cur = currentTheme(); setTheme(cur === 'dark' ? 'night' : cur === 'night' ? 'light' : 'dark'); };
+  $('wakeBtn').onclick = function () { setWake(!wake.want); };
+  $('compassBtn').onclick = function () { if (compass.on) stopCompass(); else startCompass(); };
+  $('nowLine').onclick = function () { var now = Date.now(); if (now >= day.start && now <= day.end) setTime((now - day.start) / 60000); else $('dToday').click(); };
   $('shareBtn').onclick = share;
   $('copyShare').onclick = function () { var i = $('shareOut'); i.select(); try { navigator.clipboard.writeText(i.value).then(function () { toast('Link copied'); }, function () { toast('Select the text and copy it'); }); } catch (e) { toast('Select the text and copy it'); } };
   $('pasteForm').addEventListener('submit', function (e) { e.preventDefault(); loadShared($('pasteLink').value); });
@@ -1300,10 +1470,107 @@ function bind() {
   });
   window.addEventListener('resize', function () { paintTicks(); });
 }
+/* Keep-awake (Screen Wake Lock API); re-acquired when the page becomes visible again. */
+var wake = { want: false, lock: null };
+function setWake(on) {
+  wake.want = on;
+  var label = function () { var b = $('wakeBtn'); b.classList.toggle('on', !!wake.lock); b.setAttribute('aria-pressed', String(!!wake.lock)); b.textContent = wake.lock ? 'Screen: on' : 'Screen on'; };
+  if (on) {
+    if (!navigator.wakeLock) { wake.want = false; toast('Keep-awake isn’t supported in this browser or viewer'); label(); return; }
+    navigator.wakeLock.request('screen').then(function (l) {
+      wake.lock = l; label(); toast('Screen will stay on');
+      l.addEventListener('release', function () { wake.lock = null; label(); });
+    }).catch(function (e) { wake.want = false; label(); toast('Keep-awake not allowed here: ' + e.message); });
+  } else { if (wake.lock) wake.lock.release(); wake.lock = null; label(); }
+}
+document.addEventListener('visibilitychange', function () { if (wake.want && !wake.lock && document.visibilityState === 'visible') setWake(true); });
+
+/* Phone compass: device orientation -> heading of the BACK camera (the -z device axis) and its tilt.
+   Sensors give MAGNETIC heading; we add the WMM declination to get true. */
+var compass = { on: false, ev: null, handler: null, sx: null, sy: null, got: false };
+function cameraVectorFromOrientation(alphaAbs, beta, gamma) {
+  var R_ = Math.PI / 180, cA = Math.cos(alphaAbs * R_), sA = Math.sin(alphaAbs * R_), cB = Math.cos(beta * R_), sB = Math.sin(beta * R_), cG = Math.cos(gamma * R_), sG = Math.sin(gamma * R_);
+  // device z axis in Earth frame (x=E, y=N, z=Up) for rotation Rz(alpha)Rx(beta)Ry(gamma); back camera looks along -z
+  var x = cA * sG + sA * sB * cG, y = sA * sG - cA * sB * cG, z = cB * cG;
+  return { heading: S.mod(Math.atan2(-x, -y) * 180 / Math.PI, 360), tilt: Math.asin(Math.max(-1, Math.min(1, -z))) * 180 / Math.PI };
+}
+function startCompass() {
+  var D = window.DeviceOrientationEvent;
+  if (!D) { toast('No orientation sensor available'); return; }
+  var go = function () {
+    compass.ev = 'ondeviceorientationabsolute' in window ? 'deviceorientationabsolute' : 'deviceorientation';
+    compass.got = false; compass.sx = compass.sy = null;
+    compass.handler = function (e) {
+      var alphaAbs = null;
+      if (typeof e.webkitCompassHeading === 'number' && !isNaN(e.webkitCompassHeading)) alphaAbs = 360 - e.webkitCompassHeading;   // iOS
+      else if ((e.absolute || compass.ev === 'deviceorientationabsolute') && e.alpha != null) alphaAbs = e.alpha;                 // Android
+      if (alphaAbs == null || e.beta == null || e.gamma == null) return;
+      var v = cameraVectorFromOrientation(alphaAbs, e.beta, e.gamma), hTrue = v.heading + (st._decl || 0);
+      // smooth on the unit circle to stop jitter
+      var k = 0.25, ux = Math.sin(hTrue * Math.PI / 180), uy = Math.cos(hTrue * Math.PI / 180);
+      compass.sx = compass.sx == null ? ux : compass.sx + k * (ux - compass.sx);
+      compass.sy = compass.sy == null ? uy : compass.sy + k * (uy - compass.sy);
+      compass.got = true;
+      setCam(Math.atan2(compass.sx, compass.sy) * 180 / Math.PI);
+      var t = Math.round(v.tilt); if (t !== st.lens.tilt) { st.lens.tilt = t; $('lensTilt').value = t; }
+    };
+    window.addEventListener(compass.ev, compass.handler);
+    compass.on = true; label();
+    setTimeout(function () { if (compass.on && !compass.got) { stopCompass(); toast('No compass reading. The sensor is unavailable or blocked in this viewer; open the page directly in your phone’s browser.'); } }, 3000);
+  };
+  var label = function () { var b = $('compassBtn'); b.classList.toggle('on', compass.on); b.setAttribute('aria-pressed', String(compass.on)); b.textContent = compass.on ? 'Following compass (tap to lock)' : 'Use phone compass'; };
+  compass.label = label;
+  if (typeof D.requestPermission === 'function') D.requestPermission().then(function (r) { if (r === 'granted') go(); else toast('Compass permission denied'); }).catch(function (e) { toast('Compass unavailable: ' + e.message); });
+  else go();
+}
+function stopCompass() { if (compass.handler) window.removeEventListener(compass.ev, compass.handler); compass.on = false; compass.handler = null; if (compass.label) compass.label(); }
+
+/* "Now" line with a countdown to the next event (real clock, location time). */
+function shortLabel(l) { return l.split(' · ')[0].split(' (')[0]; }
+function fmtIn(min) { min = Math.max(0, Math.round(min)); return min < 60 ? min + ' min' : Math.floor(min / 60) + 'h ' + pad2(min % 60) + 'm'; }
+function renderNow() {
+  if (!day) return;
+  var now = Date.now(), el = $('nowLine');
+  if (now < day.start || now > day.end) { el.innerHTML = 'Planning another day. <b>Tap for now</b>'; return; }
+  var ph = S.phaseOf(S.sunPosition(now, st.lat, st.lon).altitude).name, next = null;
+  for (var i = 0; i < day.events.length; i++) if (day.events[i].ms > now) { next = day.events[i]; break; }
+  el.innerHTML = 'Now <b>' + fmtHM(now) + '</b> · ' + ph + (next ? ' · ' + shortLabel(next.label) + ' in <b>' + fmtIn((next.ms - now) / 60000) + '</b>' : ' · no more events today');
+}
+setInterval(renderNow, 15000);
+
+function lensToInputs() { $('lensMm').value = st.lens.mm; $('lensSensor').value = st.lens.sensor; $('lensAspect').value = st.lens.aspect; $('lensTilt').value = st.lens.tilt; $('cSky').value = st.sky; }
+function bindQuickWins() {
+  var sel = $('lensSensor'); sel.innerHTML = Object.keys(S.SENSORS).map(function (k) { return '<option value="' + k + '">' + S.SENSORS[k].name + '</option>'; }).join('');
+  $('cSky').innerHTML = Object.keys(S.SKY).map(function (k) { return '<option value="' + k + '">' + S.SKY[k].name + '</option>'; }).join('');
+  var lensChange = function () {
+    var mm = parseFloat($('lensMm').value), tl = parseFloat($('lensTilt').value);
+    st.lens.mm = mm >= 4 && mm <= 1200 ? mm : st.lens.mm; st.lens.sensor = $('lensSensor').value; st.lens.aspect = $('lensAspect').value;
+    st.lens.tilt = isFinite(tl) ? Math.max(-90, Math.min(90, tl)) : 0;
+    renderLensNote(); schedule();
+  };
+  ['lensMm', 'lensTilt'].forEach(function (id) { $(id).addEventListener('input', lensChange); });
+  ['lensSensor', 'lensAspect'].forEach(function (id) { $(id).addEventListener('change', lensChange); });
+  $('cSky').addEventListener('change', function () { st.sky = this.value; schedule(); });
+  $('calBtn').onclick = function () {
+    var den = parseFloat($('calShut').value), N = parseFloat($('calF').value), iso = parseFloat($('calIso').value), nd = parseFloat($('calNd').value) || 0;
+    if (!(den > 0 && N > 0 && iso > 0)) { toast('Enter shutter, aperture and ISO'); return; }
+    var measured = Math.log(N * N * den) / Math.LN2 - Math.log(iso / 100) / Math.LN2 + nd;
+    st.cal = Math.round((measured - st._modelEV) * 10) / 10;
+    if (Math.abs(st.cal) > 6) toast('That’s ' + st.cal.toFixed(1) + ' stops from the model. Check the scrubber is set to now and the ND value is right.');
+    else toast('Calibrated: ' + (st.cal >= 0 ? '+' : '') + st.cal.toFixed(1) + ' stops');
+    schedule();
+  };
+  $('cCalClear').onclick = function () { st.cal = 0; schedule(); };
+}
 function keepWallRecompute() { var w = S.wallParts(msAt(st.t), day.offAt(msAt(st.t))); recomputeDay(); setWall(w.h, w.mi); }
+function currentTheme() { return document.documentElement.classList.contains('night') ? 'night' : document.documentElement.dataset.theme; }
 function setTheme(t) {
-  document.documentElement.dataset.theme = t; $('themeBtn').textContent = t === 'dark' ? 'Light' : 'Dark';
-  document.querySelector('meta[name=theme-color]').content = t === 'dark' ? '#0b0e14' : '#f3f4f7';
+  if (['dark', 'night', 'light'].indexOf(t) < 0) t = 'dark';
+  var root = document.documentElement;
+  root.dataset.theme = t === 'light' ? 'light' : 'dark'; root.classList.toggle('night', t === 'night');
+  $('themeBtn').textContent = t === 'dark' ? 'Red' : t === 'night' ? 'Light' : 'Dark';
+  $('themeBtn').setAttribute('aria-label', 'Theme: ' + (t === 'night' ? 'red night vision' : t) + '. Tap for ' + $('themeBtn').textContent.toLowerCase() + '.');
+  document.querySelector('meta[name=theme-color]').content = t === 'light' ? '#f3f4f7' : t === 'night' ? '#0b0000' : '#0b0e14';
   try { localStorage.setItem('sunplanner-theme', t); } catch (e) {}
 }
 function share() {
@@ -1348,12 +1615,16 @@ function applyState(h) {
   if (!h || !h.ll) return { ok: false };
   st.tzMode = 'auto'; st.hzE = 0; st.hzW = 0; st.subj = 6; st.cam = 0;
   st.cine = { preset: 'cinema', fps: 24, isoBase: 800, isoMax: 3200, fPref: 2.8, fMin: 1.4, ndMax: 10 };
+  st.lens = { mm: 35, sensor: 'ff', aspect: '16:9', tilt: 0 }; st.sky = 'clear'; st.cal = 0;
     var ll = h.ll.split(','), a = parseFloat(ll[0]), o = parseFloat(ll[1]);
     if (isFinite(a) && isFinite(o)) { st.lat = Math.max(-90, Math.min(90, a)); st.lon = S.normLon(o); st.locSource = 'From shared link'; ok = true; }
     if (h.tz) { var fm = /^UTC([+-]?\d+(?:\.\d+)?)$/.exec(h.tz); if (fm) { st.tzMode = 'fixed'; st.fixedMin = Math.round(+fm[1] * 60); $('fixedOff').value = +fm[1]; } else if (S.validIana(h.tz)) st.tzMode = h.tz; }
     if (h.cam) st.cam = Math.round(S.mod(+h.cam || 0, 360));
     if (h.cine) { var cv = h.cine.split(','); if (cv.length === 7 && cv.slice(1).every(function (v) { return isFinite(+v) && +v > 0 || v === '0'; })) {
       st.cine = { preset: cv[0], fps: +cv[1], isoBase: +cv[2], isoMax: +cv[3], fPref: +cv[4], fMin: +cv[5], ndMax: +cv[6], fixedAperture: cv[0] === 'phone' }; } }
+    if (h.lens) { var lv = h.lens.split(','); if (lv.length === 4 && +lv[0] >= 4 && S.SENSORS[lv[1]] && S.ASPECTS[lv[2]] && isFinite(+lv[3])) st.lens = { mm: +lv[0], sensor: lv[1], aspect: lv[2], tilt: Math.max(-90, Math.min(90, +lv[3])) }; }
+    if (h.sky && S.SKY[h.sky]) st.sky = h.sky;
+    if (h.cal && isFinite(+h.cal)) st.cal = Math.max(-8, Math.min(8, +h.cal));
     if (h.hzE) st.hzE = +h.hzE || 0; if (h.hzW) st.hzW = +h.hzW || 0; if (h.h) st.subj = +h.h || 6;
     st.date = parseDate(h.d);
     if (h.t && /^\d{4}$/.test(h.t)) wall = { h: +h.t.slice(0, 2), mi: +h.t.slice(2) };
@@ -1362,7 +1633,7 @@ function applyState(h) {
 function loadShared(str) {
   var h = readHash(str), r = applyState(h);
   if (!r.ok) { toast('That doesn\u2019t look like a planner link (needs #ll=\u2026)'); return; }
-  $('hzE').value = st.hzE; $('hzW').value = st.hzW; $('subj').value = st.subj; cineToInputs();
+  $('hzE').value = st.hzE; $('hzW').value = st.hzW; $('subj').value = st.subj; cineToInputs(); lensToInputs();
   $('tzSel').value = st.tzMode === 'auto' ? '__auto' : st.tzMode === 'fixed' ? '__fixed' : st.tzMode;
   day = null; resolveZone(); if (!st.date) st.date = todayAt();
   recomputeDay(); if (r.wall) setWall(r.wall.h, r.wall.mi); setCam(st.cam);
@@ -1372,7 +1643,7 @@ function boot() {
   var theme = 'dark'; try { theme = localStorage.getItem('sunplanner-theme') || 'dark'; } catch (e) {}
   setTheme(theme);
   $('harshDeg').textContent = T.HARSH_MIN;
-  populateTz(); bind();
+  populateTz(); bind(); bindQuickWins();
   var h = readHash(), wall = null, fromHash = false;
   var r = applyState(h); fromHash = r.ok; wall = r.wall;
   if (!fromHash) {
@@ -1381,7 +1652,7 @@ function boot() {
     if (dz) { st.lat = dz.lat; st.lon = dz.lon; st.locSource = 'Default: ' + dz.n.replace(/_/g, ' ') + ' (from your device’s time zone) — tap the map or enter coordinates'; }
     else { st.lat = 51.4779; st.lon = 0; st.locSource = 'Default: Greenwich (no location available) — tap the map or enter coordinates'; }
   }
-  $('hzE').value = st.hzE; $('hzW').value = st.hzW; $('subj').value = st.subj; cineToInputs();
+  $('hzE').value = st.hzE; $('hzW').value = st.hzW; $('subj').value = st.subj; cineToInputs(); lensToInputs();
   resolveZone();
   if (!st.date) st.date = todayAt();
   map.init();

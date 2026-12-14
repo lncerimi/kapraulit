@@ -25,6 +25,14 @@ then raises ISO, then goes to a 360° shutter, and flags anything still underexp
 estimate from sun altitude (sunny-16 ≈ EV15 at high sun, ≈ EV12 at sunset), minus 3 stops in open shade and 2 for
 exposing a backlit face. Presets: cinema camera, mirrorless log/standard, phone (fixed aperture).
 
+## Field tools
+- Lens: focal length, sensor (full frame, Super 35, APS-C, MFT, 1-inch, phone 35mm-equivalent), frame aspect and tilt
+  set the map wedge and an exact sun-in-frame / flare-risk check (rectilinear projection).
+- Phone compass: follows the back camera's heading and tilt from device orientation, corrected from magnetic to true
+  with an embedded World Magnetic Model (WMM2025, valid 2025–2030; matches NOAA's reference to <0.0001°).
+- Red night-vision theme, keep-screen-on (Wake Lock API), live "now · next event in N min" countdown.
+- Exposure: sky/surroundings presets (haze, thin cloud, overcast, snow/sand) and one-tap calibration from a real exposure.
+
 ## Tests
 `tests/acceptance.js` runs the shipped `solar-core` script under Node:
 `node tests/acceptance.js index.html tests/ref.json` (regenerate `ref.json` with `tests/ref.py`, needs `ephem`).

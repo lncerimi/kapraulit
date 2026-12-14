@@ -107,3 +107,20 @@ console.log(fails? `\n${fails} FAILURES`:'\nALL PASS');
   const pm=S.cineExposure(15,ph); chk('phone midday: aperture fixed, shutter forced faster when ND runs out', pm.f===1.8 && pm.ndStops===6 && pm.shutterDen>48 && pm.notes.length>0, `1/${pm.shutterDen} (${pm.angle}°) f/${pm.f} ISO ${pm.iso} ND${pm.ndStops}`);
   const pd=S.cineExposure(5,ph); chk('phone dusk: aperture fixed, ISO rises', pd.f===1.8 && pd.iso>50, `1/${pd.shutterDen} f/${pd.f} ISO ${pd.iso}`);
   console.log(f2? f2+' CINE FAILURES':'CINE ALL PASS'); }
+
+// ---- Quick wins: declination, lens, framing, sky (appended) ----
+{ console.log('--- Declination / lens / framing ---'); let f3=0; const chk=(n,ok,i)=>{console.log((ok?'PASS':'FAIL')+'  '+n+'  '+i); if(!ok) f3++;};
+  const ref=JSON.parse(fs.readFileSync(require('path').join(require('path').dirname(process.argv[3]),'wmm_ref.json')));
+  let mx=0; for (const [la,lo,y,d,h] of ref) { if (h<3000) continue; mx=Math.max(mx,Math.abs(S.angDiff(S.magneticDeclination(la,lo,y).declination,d))); }
+  chk('WMM2025 declination vs pygeomag (1500 pts, H>3000nT)', mx<0.01, `max error ${mx.toFixed(5)}°`);
+  chk('Grand Canyon declination ≈ 10° E', Math.abs(S.magneticDeclination(36.05,-112.14,2026.95).declination-10.04)<0.05, S.magneticDeclination(36.05,-112.14,2026.95).declination.toFixed(2));
+  const f=S.lensFOV(35,'ff','16:9'); chk('35mm FF 16:9 FOV = 54.4° × 32.3°', Math.abs(f.h-54.43)<0.05 && Math.abs(f.v-32.3)<0.1, `${f.h.toFixed(2)} × ${f.v.toFixed(2)}`);
+  const v=S.lensFOV(26,'eq','9:16'); chk('phone 26mm-eq 9:16 = 42.6° × 69.4° (16:9 rotated)', Math.abs(v.h-42.6)<0.1 && Math.abs(v.v-69.4)<0.1, `${v.h.toFixed(1)} × ${v.v.toFixed(1)}`);
+  chk('sun 10° right of heading, low: in frame', S.sunInFrame(100,5,90,0,f).inFrame, '');
+  chk('sun 40° right: just outside (flare)', S.sunInFrame(130,5,90,0,f).near, '');
+  chk('sun behind camera', S.sunInFrame(270,5,90,0,f).behind, '');
+  chk('sun 30° up, tilt 25° up: in frame', S.sunInFrame(90,30,90,25,f).inFrame && !S.sunInFrame(90,30,90,0,f).inFrame, '');
+  const o=S.sceneEVAdjusted(40,'Backlit',false,'overcast',0), c=S.sceneEVAdjusted(40,'Front-lit',false,'clear',0.5);
+  chk('overcast −3.3 and ignores backlight', Math.abs(o.ev-(S.sceneEV(40,'Front-lit',false).ev-3.3))<1e-9, o.ev.toFixed(2));
+  chk('calibration offset applied', Math.abs(c.ev-(S.sceneEV(40,'Front-lit',false).ev+0.5))<1e-9, c.ev.toFixed(2));
+  console.log(f3? f3+' QW FAILURES':'QW ALL PASS'); }
